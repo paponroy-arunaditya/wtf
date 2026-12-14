@@ -18,7 +18,6 @@ export async function issueOtp(email, purpose) {
   }
 
   const code = String(crypto.randomInt(100000, 1000000));
-  if (process.env.NODE_ENV !== "production") console.log(`[DEV OTP] ${email} ${purpose}: ${code}`);
 
   await Otp.findOneAndUpdate(
     { email, purpose },

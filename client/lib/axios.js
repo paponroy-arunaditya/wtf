@@ -1,0 +1,99 @@
+
+import axios from "axios";
+
+const API_BASE_URL = `${
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+}/api`;
+
+const api = axios.create({
+  baseURL: API_BASE_URL,
+  withCredentials: true,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+// Centralized error handling
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Something went wrong";
+
+    return Promise.reject({
+      status: error.response?.status,
+      message,
+      errors: error.response?.data?.errors || [],
+    });
+  }
+);
+
+// ---------------- AUTH APIs ----------------
+
+export const authAPI = {
+  signup: (data) => api.post("/auth/customer/signup", data),
+
+  login: (data) => api.post("/auth/customer/login", data),
+
+  verifyOTP: (data) => api.post("/auth/customer/verify-otp", data),
+
+  googleLogin: (credential) =>
+    api.post("/auth/customer/google", { credential }),
+
+  getMe: () => api.get("/auth/customer/me"),
+
+  updateMe: (data) => api.patch("/auth/customer/me", data),
+
+  logout: () => api.post("/auth/customer/logout"),
+};
+
+// ---------------- MENU APIs ----------------
+
+export const menuAPI = {
+  getMenu: () => api.get("/menu"),
+
+  getItem: (slug) => api.get(`/menu/${slug}`),
+};
+
+// ---------------- PROFILE APIs ----------------
+
+export const profileAPI = {
+  updateWhatsapp: (data) => api.patch("/profile/whatsapp", data),
+
+  getAddresses: () => api.get("/profile/addresses"),
+
+  addAddress: (data) => api.post("/profile/addresses", data),
+
+  updateAddress: (id, data) =>
+    api.patch(`/profile/addresses/${id}`, data),
+
+  setDefaultAddress: (id) =>
+    api.patch(`/profile/addresses/${id}/default`),
+
+  deleteAddress: (id) =>
+    api.delete(`/profile/addresses/${id}`),
+};
+
+// ---------------- ORDER APIs ----------------
+
+export const orderAPI = {
+  createOrder: (data) => api.post("/orders", data),
+
+  getOrders: () => api.get("/orders"),
+
+  getOrder: (id) => api.get(`/orders/${id}`),
+
+  reorder: (id) => api.post(`/orders/${id}/reorder`),
+
+  cancelOrder: (id) => api.patch(`/orders/${id}/cancel`),
+};
+
+// ---------------- HEALTH API ----------------
+
+export const healthAPI = {
+  check: () => api.get("/health"),
+};
+
+export default api;
