@@ -1,0 +1,79 @@
+# WTF — Wow Tasty Food 🥟
+
+Big flavour, small prices. Kolkata-style rolls, momo, noodles, coffee and
+more — every item ₹100 or less. Open daily 11 AM – 10 PM IST.
+
+- `client/` — Next.js 16 + React 19 + Tailwind 4 customer app
+  (menu with swipeable category rail, cart drawer, checkout, order
+  tracking/reorder/cancel, left profile aside, map address picker)
+- `server/` — Node + Express + MongoDB customer APIs
+  (email-OTP/Google auth, menu, orders, profile + addresses)
+
+The owner dashboard is a separate app (not in this repo yet).
+
+## Run locally
+
+You need Node 20.9+ and a MongoDB database (local or Atlas).
+
+### 1. Server
+
+```bash
+cd server
+cp .env.example .env   # fill in MONGO_URI, JWT_SECRET, Gmail OTP creds
+npm install
+npm run seed:menu      # seeds the 19-item menu
+npm run dev            # http://localhost:5000  (GET /api/health)
+```
+
+### 2. Client
+
+```bash
+cd client
+cp .env.example .env.local
+npm install
+npm run dev            # http://localhost:3000
+```
+
+## Environment variables
+
+Server (`server/.env`): `PORT`, `MONGO_URI`, `JWT_SECRET`,
+`CORS_ORIGINS` (comma-separated, include the client origin),
+`GMAIL_USER` + `GMAIL_APP_PASSWORD` (email OTP), optional
+`GOOGLE_CLIENT_ID`, and `SHOP_LAT` + `SHOP_LNG` (shop pin for
+delivery fees — replace the placeholder).
+
+Client (`client/.env.local`): `NEXT_PUBLIC_API_URL` (server origin,
+no trailing `/api`), optional `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
+(enables the Google sign-in button).
+
+## Business rules
+
+- Ordering hours: 11:00–22:00 Asia/Kolkata, enforced on the server
+  when an order is created and reflected in the UI.
+- Delivery: **free within 1.5 km of the shop, otherwise ₹16/km**
+  on the total distance (`round(distanceKm × 16)`), measured
+  shop → customer map pin (haversine). Addresses without a pin
+  cannot order until one is dropped. Constants: `FREE_RADIUS_KM`
+  and `PER_KM_RATE` in `server/src/utils/pricing.js`. The server
+  recalculates; checkout previews via public `GET /api/config`.
+  The shop address is a **placeholder for now** (Esplanade,
+  Kolkata): the owner will set the real shop address in the owner
+  app later, once the owner backend/settings exist. Until then it
+  can be set via `SHOP_NAME`/`SHOP_ADDRESS`/`SHOP_LAT`/`SHOP_LNG`
+  in `server/.env`; `GET /api/config` already returns the shape a
+  future ShopSettings model will fill, so the client won't change.
+- Payment: **Cash on Delivery only** (`paymentMethod: "cod"`,
+  `paymentStatus: "pay_later"`). The owner delivers the food
+  himself — there are no delivery riders.
+- Cancellation: only while the order is `pending` (before the
+  restaurant accepts it).
+- Addresses: up to 5 saved per customer, with map pin (lat/lng),
+  area and PIN code; one is picked per order at checkout.
+- Offers/coupons and low-stock alerts are planned for later.
+
+## Smoke test
+
+```bash
+cd server
+npm run test:smoke     # real app + validators, DB stubbed in memory
+```

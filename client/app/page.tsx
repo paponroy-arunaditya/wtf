@@ -1,7 +1,5 @@
-import Image from "next/image";
+import HomePage from "@/components/home/HomePage";
 
 export default function Home() {
-  return (
-    <h1>hi</h1>
-  );
+  return <HomePage />;
 }

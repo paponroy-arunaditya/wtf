@@ -1,0 +1,110 @@
+// Shared formatting + bill rules. Keep bill rules in sync with
+// server/src/utils/pricing.js (server recalculates on order creation).
+
+// Delivery: FREE within FREE_RADIUS_KM of the shop, otherwise
+// ₹DELIVERY_PER_KM per km on the total distance. Payment is
+// Cash on Delivery only. Server recalculates on order creation;
+// shop coordinates come from GET /api/config (fallback below).
+export const FREE_RADIUS_KM = 1.5;
+export const DELIVERY_PER_KM = 16;
+export const FALLBACK_SHOP = { lat: 22.5726, lng: 88.3639 }; // placeholder, server config wins
+
+export const formatINR = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+
+const toRad = (deg) => (deg * Math.PI) / 180;
+
+/** Great-circle distance in km between {lat,lng} points, or null. */
+export function haversineKm(a, b) {
+  if (!a || !b) return null;
+  const [lat1, lng1, lat2, lng2] = [a.lat, a.lng, b.lat, b.lng].map(Number);
+  if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return null;
+  const h =
+    Math.sin(toRad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lng2 - lng1) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+export function deliveryFeeForDistance(distanceKm, freeRadiusKm = FREE_RADIUS_KM, perKmRate = DELIVERY_PER_KM) {
+  if (distanceKm == null || !Number.isFinite(distanceKm)) return null;
+  return distanceKm <= freeRadiusKm ? 0 : Math.round(distanceKm * perKmRate);
+}
+
+/**
+ * Bill preview. Without a distance (cart stage, no address picked yet)
+ * deliveryFee is null and total is just the subtotal — checkout fills
+ * in the real fee once an address with a map pin is selected.
+ */
+export function calculateBill(subtotal, distanceKm = null, rates = {}) {
+  const deliveryFee = deliveryFeeForDistance(
+    distanceKm,
+    rates.freeRadiusKm ?? FREE_RADIUS_KM,
+    rates.perKmRate ?? DELIVERY_PER_KM
+  );
+  const discount = 0;
+  return { deliveryFee, discount, total: subtotal + (deliveryFee ?? 0) - discount };
+}
+
+export const formatKm = (km) =>
+  km == null ? "" : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
+
+export const OPEN_HOUR = 11;
+export const CLOSE_HOUR = 22;
+
+/** Is WTF open right now (11 AM – 10 PM Asia/Kolkata)? */
+export function isOpenNow(date = new Date()) {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      hourCycle: "h23",
+    }).format(date)
+  );
+  return hour >= OPEN_HOUR && hour < CLOSE_HOUR;
+}
+
+export const ORDER_STEPS = [
+  { key: "pending", label: "Pending" },
+  { key: "accepted", label: "Accepted" },
+  { key: "preparing", label: "Preparing" },
+  { key: "out_for_delivery", label: "Out for delivery" },
+  { key: "delivered", label: "Delivered" },
+];
+
+export const statusLabel = (status) =>
+  ({
+    pending: "Pending",
+    accepted: "Accepted",
+    preparing: "Preparing",
+    out_for_delivery: "Out for delivery",
+    delivered: "Delivered",
+    cancelled: "Cancelled",
+    rejected: "Rejected",
+  })[status] || status;
+
+export function formatDateTime(iso) {
+  if (!iso) return "";
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+export function addressLine(a) {
+  if (!a) return "";
+  return [a.house, a.line1, a.area, a.pincode].filter(Boolean).join(", ");
+}
+
+export const CATEGORY_META = {
+  Coffee: { emoji: "☕", gradient: "from-amber-700 to-yellow-500" },
+  Noodles: { emoji: "🍜", gradient: "from-orange-600 to-amber-400" },
+  Rolls: { emoji: "🌯", gradient: "from-red-600 to-orange-400" },
+  "Fried Items": { emoji: "🍗", gradient: "from-yellow-600 to-red-500" },
+  Drinks: { emoji: "🍹", gradient: "from-cyan-500 to-blue-600" },
+  Momo: { emoji: "🥟", gradient: "from-rose-500 to-orange-400" },
+};
+
+export const categoryMeta = (name) =>
+  CATEGORY_META[name] || { emoji: "🍽️", gradient: "from-orange-500 to-amber-400" };

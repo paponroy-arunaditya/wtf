@@ -1,66 +1,38 @@
-
 "use client";
 
 import { useCart } from "@/context/CartContext";
+import { categoryMeta, formatINR } from "@/lib/format";
+import QtyStepper from "@/components/ui/QtyStepper";
+import VegDot from "@/components/ui/VegDot";
 
 export default function CartItemRow({ item }) {
-  const {
-    updateQuantity,
-    removeFromCart,
-  } = useCart();
-
+  const { updateQuantity, removeFromCart } = useCart();
+  const meta = categoryMeta(item.category);
   return (
-    <div className="flex items-center justify-between gap-4 border-b py-4">
-      <div className="flex-1">
-        <h3 className="font-semibold">{item.name}</h3>
-
-        <p className="text-sm text-gray-500">
-          {item.variantLabel} · ₹{item.price}
+    <div className="flex items-center gap-3 rounded-2xl border border-ink/10 bg-paper p-3">
+      <span className={`grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-2xl ${meta.gradient}`} aria-hidden>
+        {meta.emoji}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-1.5 font-semibold leading-tight">
+          {item.isVeg !== undefined && <VegDot isVeg={item.isVeg} />}
+          <span className="truncate">{item.name}</span>
         </p>
-
+        <p className="text-sm text-ink/55">
+          {item.variantLabel} · {formatINR(item.price)}
+        </p>
         <button
-          onClick={() =>
-            removeFromCart(item.itemId, item.variantId)
-          }
-          className="text-red-500 text-sm mt-2"
+          type="button"
+          onClick={() => removeFromCart(item.itemId, item.variantId)}
+          className="mt-0.5 text-sm font-medium text-red-600 hover:underline"
         >
           Remove
         </button>
       </div>
-
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() =>
-            updateQuantity(
-              item.itemId,
-              item.variantId,
-              item.qty - 1
-            )
-          }
-          className="border rounded px-3 py-1"
-        >
-          -
-        </button>
-
-        <span>{item.qty}</span>
-
-        <button
-          onClick={() =>
-            updateQuantity(
-              item.itemId,
-              item.variantId,
-              item.qty + 1
-            )
-          }
-          className="border rounded px-3 py-1"
-        >
-          +
-        </button>
+      <div className="flex flex-col items-end gap-1.5">
+        <QtyStepper small qty={item.qty} onChange={(q) => updateQuantity(item.itemId, item.variantId, q)} />
+        <span className="font-bold">{formatINR(item.price * item.qty)}</span>
       </div>
-
-      <p className="font-semibold">
-        ₹{item.price * item.qty}
-      </p>
     </div>
   );
 }

@@ -1,57 +1,130 @@
-
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { useOpenNow } from "@/lib/useOpenNow";
+import ProfileAside from "@/components/profile/ProfileAside";
+import AddressMapPicker from "@/components/profile/AddressMapPicker";
 
 export default function Navbar() {
-  const { customer, loading, logout } = useAuth();
-  const { totalItems } = useCart();
+  const pathname = usePathname();
+  const { customer, loading, refreshCustomer } = useAuth();
+  const { totalItems, openCart } = useCart();
+  const [asideOpen, setAsideOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const open = useOpenNow();
+  const [lastPath, setLastPath] = useState(pathname);
+  if (pathname !== lastPath) {
+    setLastPath(pathname);
+    setAsideOpen(false);
+  }
+
+  const defaultAddress =
+    customer?.addresses?.find((a) => a.isDefault) || customer?.addresses?.[0];
+  const deliverLabel = defaultAddress
+    ? `${defaultAddress.label}${defaultAddress.area ? ` · ${defaultAddress.area}` : ""}`
+    : "Set your address";
+
+  const linkClass = (href) =>
+    `rounded-full px-3.5 py-2 font-semibold transition ${
+      pathname === href ? "bg-ink text-cream" : "text-ink/75 hover:bg-ink/5 hover:text-ink"
+    }`;
 
   return (
-    <nav className="border-b bg-white sticky top-0 z-50">
-      <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+    <>
+      <header className="sticky top-0 z-50 border-b border-ink/10 bg-cream/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:h-[72px] sm:gap-3">
+          <button
+            type="button"
+            onClick={() => setAsideOpen(true)}
+            aria-label="Open profile panel"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-ink/15 bg-paper text-lg hover:border-flame"
+          >
+            {customer ? customer.firstName?.[0]?.toUpperCase() : "☰"}
+          </button>
 
-        <Link href="/" className="text-xl font-bold text-orange-600">
-          WTF
-        </Link>
-
-        <div className="flex items-center gap-5 text-sm font-medium">
-          <Link href="/menu">Menu</Link>
-          <Link href="/about">About</Link>
-          <Link href="/contact">Contact</Link>
-
-          <Link href="/cart">
-            Cart ({totalItems})
+          <Link href="/" className="flex shrink-0 items-center gap-2">
+            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-flame font-display text-sm font-extrabold text-white shadow-[0_8px_18px_-8px_rgba(240,78,18,0.9)]">
+              WTF
+            </span>
+            <span className="hidden leading-tight min-[420px]:block">
+              <span className="block font-display text-lg font-extrabold">Wow Tasty Food</span>
+              <span className={`block text-xs font-bold ${open ? "text-leaf" : "text-red-600"}`}>
+                {open ? "● Open · till 10 PM" : "○ Closed · opens 11 AM"}
+              </span>
+            </span>
           </Link>
 
-          {!loading && (
-            customer ? (
-              <>
-                <Link href="/profile">
-                  {customer.firstName}
-                </Link>
+          <button
+            type="button"
+            onClick={() => (customer ? setPickerOpen(true) : setAsideOpen(true))}
+            className="ml-1 hidden min-w-0 items-center gap-1.5 rounded-full px-3 py-2 text-left hover:bg-ink/5 md:flex"
+            aria-label="Change delivery address"
+          >
+            <span aria-hidden>📍</span>
+            <span className="min-w-0 leading-tight">
+              <span className="block text-[11px] font-bold uppercase tracking-wide text-ink/50">Deliver to</span>
+              <span className="block max-w-40 truncate text-sm font-bold">{deliverLabel}</span>
+            </span>
+            <span aria-hidden className="text-ink/40">▾</span>
+          </button>
 
-                <button
-                  onClick={logout}
-                  className="text-red-600"
-                >
-                  Logout
-                </button>
-              </>
-            ) : (
-              <Link
-                href="/auth"
-                className="bg-orange-600 text-white px-4 py-2 rounded-lg"
-              >
-                Login
-              </Link>
-            )
+          <nav className="ml-auto hidden items-center gap-1 sm:flex" aria-label="Main">
+            <Link href="/menu" className={linkClass("/menu")}>Menu</Link>
+            <Link href="/orders" className={linkClass("/orders")}>My orders</Link>
+            <Link href="/about" className={`${linkClass("/about")} hidden lg:block`}>About</Link>
+          </nav>
+
+          <button
+            type="button"
+            onClick={openCart}
+            aria-label={`Open cart, ${totalItems} items`}
+            className="relative ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-lg text-cream transition hover:bg-coal sm:ml-2"
+          >
+            🛒
+            {totalItems > 0 && (
+              <span className="absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full bg-flame px-1 text-xs font-extrabold text-white ring-2 ring-cream">
+                {totalItems}
+              </span>
+            )}
+          </button>
+
+          {!loading && !customer && (
+            <Link
+              href="/auth"
+              className="shrink-0 rounded-full bg-flame px-4 py-2.5 font-bold text-white shadow-[0_8px_18px_-8px_rgba(240,78,18,0.9)] hover:bg-flame-dark"
+            >
+              Login
+            </Link>
           )}
         </div>
+      </header>
 
-      </div>
-    </nav>
+      {/* Left aside drawer */}
+      {asideOpen && (
+        <div className="fixed inset-0 z-[75]">
+          <button aria-label="Close profile panel" onClick={() => setAsideOpen(false)} className="absolute inset-0 bg-ink/60 backdrop-blur-sm" />
+          <aside aria-label="Your profile" className="animate-slide-left absolute left-0 top-0 h-full w-[88vw] max-w-sm shadow-2xl">
+            <button
+              onClick={() => setAsideOpen(false)}
+              aria-label="Close profile panel"
+              className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-white/10 text-cream hover:bg-white/20"
+            >
+              ✕
+            </button>
+            <ProfileAside onNavigate={() => setAsideOpen(false)} />
+          </aside>
+        </div>
+      )}
+
+      <AddressMapPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onSaved={() => refreshCustomer()}
+      />
+    </>
   );
 }

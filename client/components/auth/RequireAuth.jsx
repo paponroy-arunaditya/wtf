@@ -1,0 +1,24 @@
+"use client";
+
+import Link from "next/link";
+import { useAuth } from "@/context/AuthContext";
+import Spinner from "@/components/ui/Spinner";
+import Button from "@/components/ui/Button";
+
+export default function RequireAuth({ children }) {
+  const { customer, loading } = useAuth();
+  if (loading) return <Spinner label="Checking your session…" />;
+  if (!customer) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16 text-center">
+        <p className="text-6xl" aria-hidden>🔐</p>
+        <h1 className="mt-4 font-display text-3xl font-extrabold">Login to continue</h1>
+        <p className="mt-2 text-ink/65">Your orders, addresses and profile live behind a quick email OTP.</p>
+        <Link href="/auth">
+          <Button className="mt-6 px-8 py-3.5">Login / Sign up</Button>
+        </Link>
+      </div>
+    );
+  }
+  return children;
+}

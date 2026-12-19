@@ -2,11 +2,15 @@ import Order from "../models/Order.js";
 import MenuItem from "../models/MenuItem.js";
 import { buildOrderItems, generateOrderNumber } from "../services/order.service.js";
 import { ApiError } from "../utils/ApiError.js";
+import { assertOpen } from "../utils/businessHours.js";
+import { calculateBill, getShopLocation, haversineKm } from "../utils/pricing.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 const ONGOING = ["pending", "accepted", "preparing", "out_for_delivery"];
 
 export const createOrder = asyncHandler(async (req, res) => {
+  assertOpen(); // 11 AM – 10 PM IST, enforced server-side
+
   const c = req.customer;
   if (!c.profileComplete) throw new ApiError(400, "Complete your profile (WhatsApp number and age confirmation) first");
 
@@ -22,17 +26,42 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw new ApiError(400, "WhatsApp number must be one of your saved numbers");
   }
 
+  // Delivery fee is distance-based, so the address needs a map pin.
+  const distanceKm = haversineKm(getShopLocation(), address);
+  if (distanceKm == null) {
+    throw new ApiError(
+      400,
+      "This address has no map pin yet — edit it on the map so we can calculate the delivery charge (free within 1.5 km, ₹16/km beyond)."
+    );
+  }
+
   const { items, subtotal } = await buildOrderItems(cart);
+  const bill = calculateBill(subtotal, distanceKm);
+  const { deliveryFee, discount, total } = bill;
 
   const order = await Order.create({
     customer: c._id,
     orderNumber: generateOrderNumber(),
     items,
     subtotal,
-    total: subtotal, // delivery fee and coupons come later
-    address: { label: address.label, line1: address.line1, landmark: address.landmark },
+    deliveryFee,
+    distanceKm: bill.distanceKm,
+    discount,
+    total,
+    address: {
+      label: address.label,
+      house: address.house,
+      line1: address.line1,
+      area: address.area,
+      landmark: address.landmark,
+      pincode: address.pincode,
+      lat: address.lat,
+      lng: address.lng,
+    },
     whatsappNumber: phone,
     note,
+    paymentMethod: "cod", // Cash on Delivery only
+    paymentStatus: "pay_later", // owner collects cash when he delivers
     status: "pending",
     statusHistory: [{ status: "pending" }],
   });

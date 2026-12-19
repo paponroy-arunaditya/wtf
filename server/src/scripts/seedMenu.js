@@ -16,6 +16,9 @@ const ops = menuData.map((item, i) => ({
       $set: {
         name: item.name,
         category: item.category,
+        description: item.description,
+        isVeg: item.isVeg,
+        isBestseller: item.isBestseller,
         variants: item.variants,
         sortOrder: i,
       },

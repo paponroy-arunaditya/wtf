@@ -90,6 +90,13 @@ export const orderAPI = {
   cancelOrder: (id) => api.patch(`/orders/${id}/cancel`),
 };
 
+// ---------------- SHOP CONFIG API ----------------
+
+export const configAPI = {
+  // Shop location + delivery rules + COD-only payment, for fee preview.
+  getConfig: () => api.get("/config"),
+};
+
 // ---------------- HEALTH API ----------------
 
 export const healthAPI = {

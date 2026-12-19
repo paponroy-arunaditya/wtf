@@ -32,8 +32,22 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    fetchCustomer();
-  }, [fetchCustomer]);
+    let cancelled = false;
+    authAPI
+      .getMe()
+      .then(({ data }) => {
+        if (!cancelled) setCustomer(data.customer);
+      })
+      .catch(() => {
+        if (!cancelled) setCustomer(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Signup
   const signup = async (formData) => {
@@ -95,6 +109,7 @@ export function AuthProvider({ children }) {
     googleLogin,
     updateProfile,
     logout,
+    setCustomer,
     refreshCustomer: fetchCustomer,
   };
 

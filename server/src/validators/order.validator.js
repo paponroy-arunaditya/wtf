@@ -16,4 +16,6 @@ export const createOrderSchema = z.object({
   addressId: objectId.optional(), // defaults to the customer's default address
   whatsappNumber: z.string().trim().optional(), // must be one of the saved numbers
   note: z.string().trim().max(300).optional().default(""),
+  // Cash on Delivery only — anything else (e.g. "upi") is rejected.
+  paymentMethod: z.literal("cod").optional().default("cod"),
 });
