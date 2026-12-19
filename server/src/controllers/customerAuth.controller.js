@@ -10,45 +10,59 @@ import {
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
-const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+// Generic responses: signup/login never reveal whether an account exists.
+const GENERIC_OTP_MESSAGE =
+  "If this email can be used, a 6-digit OTP has been sent to it.";
 
 export const signup = asyncHandler(async (req, res) => {
   const { email, firstName, lastName, whatsappNumber, ageVerified } = req.body;
 
   const existing = await Customer.findOne({ email });
-  if (existing?.emailVerified) {
-    throw new ApiError(409, "Account already exists. Please log in");
+  if (!existing?.emailVerified) {
+    // Profile is stored as *pending* on the OTP record and applied only
+    // after OTP proof. The first pending profile wins until it expires,
+    // so a second signup cannot overwrite it (pre-hijack).
+    await issueOtp(email, "signup", {
+      pendingProfile: { firstName, lastName, whatsappNumber, ageVerified },
+      preservePending: true,
+    });
   }
-
-  await Customer.findOneAndUpdate(
-    { email },
-    { firstName, lastName, whatsappNumber, ageVerified },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
-
-  await issueOtp(email, "signup");
-  res.json({ success: true, message: "OTP sent to your email" });
+  res.json({ success: true, message: GENERIC_OTP_MESSAGE });
 });
 
 export const login = asyncHandler(async (req, res) => {
   const { email } = req.body;
   const customer = await Customer.findOne({ email, emailVerified: true });
-  if (customer) await issueOtp(email, "login");
-  // Generic response: does not reveal whether the account exists
-  res.json({ success: true, message: "If the account exists, an OTP has been sent" });
+  if (customer) await issueOtp(email, "login"); // cooldown swallowed
+  res.json({ success: true, message: GENERIC_OTP_MESSAGE });
 });
 
 export const verifyOtp = asyncHandler(async (req, res) => {
   const { email, otp, purpose } = req.body;
 
-  await consumeOtp(email, purpose, otp);
+  const { pendingProfile } = await consumeOtp(email, purpose, otp);
 
-  const customer = await Customer.findOne({ email });
-  if (!customer) throw new ApiError(404, "Account not found");
-
-  if (!customer.emailVerified) {
-    customer.emailVerified = true;
-    await customer.save();
+  let customer = await Customer.findOne({ email });
+  if (purpose === "signup") {
+    if (customer?.emailVerified) {
+      throw new ApiError(400, "Account already verified. Please log in");
+    }
+    if (!customer) {
+      if (!pendingProfile?.firstName) {
+        throw new ApiError(400, "Signup session expired. Please sign up again");
+      }
+      customer = await Customer.create({
+        email,
+        ...pendingProfile,
+        emailVerified: true,
+      });
+    } else {
+      if (pendingProfile?.firstName) Object.assign(customer, pendingProfile);
+      customer.emailVerified = true;
+      await customer.save();
+    }
+  } else {
+    if (!customer?.emailVerified) throw new ApiError(404, "Account not found");
   }
 
   setCustomerCookie(res, signCustomerToken(customer));
@@ -56,7 +70,12 @@ export const verifyOtp = asyncHandler(async (req, res) => {
 });
 
 export const googleAuth = asyncHandler(async (req, res) => {
+  // Fail closed when Google sign-in is not configured.
+  if (!process.env.GOOGLE_CLIENT_ID) {
+    throw new ApiError(503, "Google sign-in is not configured");
+  }
   const { credential } = req.body;
+  const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
   let payload;
   try {
@@ -92,7 +111,6 @@ export const googleAuth = asyncHandler(async (req, res) => {
   }
 
   setCustomerCookie(res, signCustomerToken(customer));
-  // profileComplete=false → frontend must collect WhatsApp number + age confirmation
   res.json({ success: true, customer });
 });
 
@@ -101,12 +119,30 @@ export const getMe = (req, res) => {
 };
 
 export const updateMe = asyncHandler(async (req, res) => {
-  Object.assign(req.customer, req.body);
+  const { whatsappNumber, ...rest } = req.body;
+  // Setting the FIRST WhatsApp number (e.g. completing a Google profile)
+  // is allowed here; changing an existing number must go through the
+  // OTP-verified /profile/whatsapp flow.
+  if (
+    whatsappNumber &&
+    req.customer.whatsappNumber &&
+    whatsappNumber !== req.customer.whatsappNumber
+  ) {
+    throw new ApiError(
+      400,
+      "To change your WhatsApp number, use the verified change flow in your profile"
+    );
+  }
+  Object.assign(req.customer, rest);
+  if (whatsappNumber) req.customer.whatsappNumber = whatsappNumber;
   await req.customer.save();
   res.json({ success: true, customer: req.customer });
 });
 
-export const logout = (req, res) => {
+export const logout = asyncHandler(async (req, res) => {
+  // Revoke all tokens issued so far, not just clear the cookie.
+  req.customer.tokenVersion = (req.customer.tokenVersion || 0) + 1;
+  await req.customer.save();
   clearCustomerCookie(res);
   res.json({ success: true, message: "Logged out" });
-};
+});

@@ -27,3 +27,6 @@ pnpm-debug.log*
 # Editor settings
 .vscode/
 .idea/
+# Local manual-test scripts may contain personal data — never commit them
+server/test-*.sh
+server/jar.txt

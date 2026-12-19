@@ -10,6 +10,8 @@ const api = axios.create({
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
+    // CSRF defence: server requires this custom header on mutations.
+    "X-Requested-With": "XMLHttpRequest",
   },
 });
 
@@ -60,7 +62,9 @@ export const menuAPI = {
 // ---------------- PROFILE APIs ----------------
 
 export const profileAPI = {
+  // Step 1 sends an email OTP; step 2 confirms the number change.
   updateWhatsapp: (data) => api.patch("/profile/whatsapp", data),
+  verifyWhatsapp: (otp) => api.post("/profile/whatsapp/verify", { otp }),
 
   getAddresses: () => api.get("/profile/addresses"),
 

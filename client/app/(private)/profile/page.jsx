@@ -86,13 +86,27 @@ export default function ProfilePage() {
               <Input label="First name" value={values.firstName} onChange={set("firstName")} required />
               <Input label="Last name" value={values.lastName} onChange={set("lastName")} required />
             </div>
-            <Input
-              label="WhatsApp number (with country code)"
-              placeholder="+919876543210"
-              value={values.whatsappNumber}
-              onChange={set("whatsappNumber")}
-              required
-            />
+            {customer.whatsappNumber ? (
+              <div>
+                <Input
+                  label="WhatsApp number"
+                  value={customer.whatsappNumber}
+                  readOnly
+                  disabled
+                />
+                <p className="mt-1 text-xs text-ink/50">
+                  Change it in the WhatsApp numbers card — an email OTP confirms it.
+                </p>
+              </div>
+            ) : (
+              <Input
+                label="WhatsApp number (with country code)"
+                placeholder="+919876543210"
+                value={values.whatsappNumber}
+                onChange={set("whatsappNumber")}
+                required
+              />
+            )}
             <label className="flex items-start gap-2.5 text-sm font-medium">
               <input
                 type="checkbox"

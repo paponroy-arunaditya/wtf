@@ -27,3 +27,7 @@ export const addressSchema = z.object({
 });
 
 export const addressUpdateSchema = addressSchema.partial();
+
+export const whatsappVerifySchema = z.object({
+  otp: z.string().trim().regex(/^\d{6}$/, "OTP must be 6 digits"),
+});

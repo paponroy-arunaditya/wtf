@@ -36,11 +36,15 @@ npm run dev            # http://localhost:3000
 
 ## Environment variables
 
-Server (`server/.env`): `PORT`, `MONGO_URI`, `JWT_SECRET`,
-`CORS_ORIGINS` (comma-separated, include the client origin),
-`GMAIL_USER` + `GMAIL_APP_PASSWORD` (email OTP), optional
+Server (`server/.env`): `PORT`, `MONGO_URI`, `JWT_SECRET`
+(required, ≥32 random chars — the server refuses to start with a
+placeholder), `CORS_ORIGINS` (comma-separated, include the client
+origin), `GMAIL_USER` + `GMAIL_APP_PASSWORD` (email OTP), optional
 `GOOGLE_CLIENT_ID`, and `SHOP_LAT` + `SHOP_LNG` (shop pin for
-delivery fees — replace the placeholder).
+delivery fees — replace the placeholder). Optional hardening:
+`TRUST_PROXY=1` only behind a known reverse proxy, and
+`COOKIE_SAMESITE` (`lax` default; `none` only for cross-site
+client/API over HTTPS).
 
 Client (`client/.env.local`): `NEXT_PUBLIC_API_URL` (server origin,
 no trailing `/api`), optional `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
@@ -77,3 +81,17 @@ no trailing `/api`), optional `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
 cd server
 npm run test:smoke     # real app + validators, DB stubbed in memory
 ```
+
+## Security notes
+
+- Sessions are 7-day JWTs in an HttpOnly cookie; logout revokes all
+  previously issued tokens (token version). Mutating API requests
+  must send `X-Requested-With: XMLHttpRequest` (CSRF defence; the
+  client does this automatically).
+- Signup/login responses are generic (no account enumeration);
+  profile data is applied only after OTP verification. Changing a
+  WhatsApp number requires an email OTP.
+- Order abuse caps: max 10 lines, 20 qty/line, 50 units, ₹2,000
+  subtotal, 15 km delivery radius, plus per-customer/IP rate limits
+  (`server/src/utils/orderLimits.js`).
+- Security headers via helmet (API) and Next `headers()` (client).

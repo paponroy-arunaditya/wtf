@@ -2,6 +2,8 @@
 // Delivery: FREE within FREE_RADIUS_KM of the shop, otherwise
 // ₹PER_KM_RATE per km on the TOTAL distance (rounded to whole rupees).
 // Payment is Cash on Delivery only. Discount stays 0 until coupons land.
+import { MAX_DELIVERY_RADIUS_KM } from "./orderLimits.js";
+
 export const FREE_RADIUS_KM = 1.5;
 export const PER_KM_RATE = 16;
 
@@ -36,7 +38,7 @@ export function getShopLocation() {
 export function shopConfig() {
   return {
     shop: getShopLocation(),
-    delivery: { freeRadiusKm: FREE_RADIUS_KM, perKmRate: PER_KM_RATE },
+    delivery: { freeRadiusKm: FREE_RADIUS_KM, perKmRate: PER_KM_RATE, maxRadiusKm: MAX_DELIVERY_RADIUS_KM },
     payment: { methods: ["cod"] }, // Cash on Delivery only
   };
 }
