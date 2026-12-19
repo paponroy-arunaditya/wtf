@@ -1,9 +1,16 @@
 import mongoose from "mongoose";
 
+export const MAX_ADDRESSES = 5;
+
 const addressSchema = new mongoose.Schema({
-  label: { type: String, enum: ["Home", "Hostel", "Other"], default: "Home" },
+  label: { type: String, enum: ["Home", "Hostel", "Office", "Other"], default: "Home" },
+  house: { type: String, trim: true, default: "" }, // flat / house no.
   line1: { type: String, required: true, trim: true },
+  area: { type: String, trim: true, default: "" },
   landmark: { type: String, trim: true, default: "" },
+  pincode: { type: String, trim: true, default: "" },
+  lat: { type: Number, min: -90, max: 90 },
+  lng: { type: Number, min: -180, max: 180 },
   isDefault: { type: Boolean, default: false },
 });
 
@@ -17,7 +24,7 @@ const customerSchema = new mongoose.Schema(
     addresses: {
       type: [addressSchema],
       default: [],
-      validate: [(v) => v.length <= 2, "Maximum 2 addresses allowed"],
+      validate: [(v) => v.length <= MAX_ADDRESSES, `Maximum ${MAX_ADDRESSES} addresses allowed`],
     },
     ageVerified: { type: Boolean, default: false },
     emailVerified: { type: Boolean, default: false },

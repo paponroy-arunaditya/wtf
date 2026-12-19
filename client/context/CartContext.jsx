@@ -1,34 +1,50 @@
-
 "use client";
 
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
+  useMemo,
   useState,
 } from "react";
+import { calculateBill } from "@/lib/format";
 
 const CartContext = createContext(null);
+const STORAGE_KEY = "wtf-cart";
 
 export function CartProvider({ children }) {
   const [items, setItems] = useState([]);
+  const [hydrated, setHydrated] = useState(false);
+  const [isCartOpen, setCartOpen] = useState(false);
 
-  const addToCart = (item, variant, qty = 1) => {
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrating from localStorage
+      if (Array.isArray(saved)) setItems(saved);
+    } catch {
+      /* ignore corrupt cart */
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (hydrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  }, [items, hydrated]);
+
+  const addToCart = useCallback((item, variant, qty = 1) => {
     setItems((prev) => {
       const existing = prev.find(
-        (cartItem) =>
-          cartItem.itemId === item._id &&
-          cartItem.variantId === variant._id
+        (c) => c.itemId === item._id && c.variantId === variant._id
       );
-
       if (existing) {
-        return prev.map((cartItem) =>
-          cartItem.itemId === item._id &&
-          cartItem.variantId === variant._id
-            ? { ...cartItem, qty: cartItem.qty + qty }
-            : cartItem
+        return prev.map((c) =>
+          c.itemId === item._id && c.variantId === variant._id
+            ? { ...c, qty: Math.min(20, c.qty + qty) }
+            : c
         );
       }
-
       return [
         ...prev,
         {
@@ -37,77 +53,87 @@ export function CartProvider({ children }) {
           name: item.name,
           slug: item.slug,
           image: item.image,
+          category: item.category,
+          isVeg: item.isVeg,
           variantLabel: variant.label,
           price: variant.price,
           qty,
         },
       ];
     });
-  };
+  }, []);
 
-  const updateQuantity = (itemId, variantId, qty) => {
-    if (qty <= 0) {
-      removeFromCart(itemId, variantId);
-      return;
-    }
-
+  const updateQuantity = useCallback((itemId, variantId, qty) => {
     setItems((prev) =>
-      prev.map((item) =>
-        item.itemId === itemId &&
-        item.variantId === variantId
-          ? { ...item, qty }
-          : item
-      )
-    );
-  };
-
-  const removeFromCart = (itemId, variantId) => {
-    setItems((prev) =>
-      prev.filter(
-        (item) =>
-          !(
-            item.itemId === itemId &&
-            item.variantId === variantId
+      qty <= 0
+        ? prev.filter((c) => !(c.itemId === itemId && c.variantId === variantId))
+        : prev.map((c) =>
+            c.itemId === itemId && c.variantId === variantId
+              ? { ...c, qty: Math.min(20, qty) }
+              : c
           )
-      )
     );
+  }, []);
+
+  const removeFromCart = useCallback((itemId, variantId) => {
+    setItems((prev) =>
+      prev.filter((c) => !(c.itemId === itemId && c.variantId === variantId))
+    );
+  }, []);
+
+  const clearCart = useCallback(() => setItems([]), []);
+
+  /** Replace the whole cart (used by one-click reorder). */
+  const replaceCart = useCallback((cartItems) => {
+    setItems(
+      (cartItems || []).map((c) => ({
+        itemId: c.itemId,
+        variantId: c.variantId,
+        name: c.name,
+        slug: c.slug,
+        image: c.image,
+        category: c.category,
+        isVeg: c.isVeg,
+        variantLabel: c.variantLabel,
+        price: c.price,
+        qty: c.qty,
+      }))
+    );
+  }, []);
+
+  const qtyOf = useCallback(
+    (itemId, variantId) =>
+      items.find((c) => c.itemId === itemId && c.variantId === variantId)?.qty || 0,
+    [items]
+  );
+
+  const totalItems = items.reduce((sum, i) => sum + i.qty, 0);
+  const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+  const bill = useMemo(() => calculateBill(subtotal), [subtotal]);
+
+  const value = {
+    items,
+    totalItems,
+    subtotal,
+    deliveryFee: bill.deliveryFee,
+    discount: bill.discount,
+    total: bill.total,
+    addToCart,
+    updateQuantity,
+    removeFromCart,
+    clearCart,
+    replaceCart,
+    qtyOf,
+    isCartOpen,
+    openCart: () => setCartOpen(true),
+    closeCart: () => setCartOpen(false),
   };
 
-  const clearCart = () => setItems([]);
-
-  const totalItems = items.reduce(
-    (sum, item) => sum + item.qty,
-    0
-  );
-
-  const subtotal = items.reduce(
-    (sum, item) => sum + item.price * item.qty,
-    0
-  );
-
-  return (
-    <CartContext.Provider
-      value={{
-        items,
-        totalItems,
-        subtotal,
-        addToCart,
-        updateQuantity,
-        removeFromCart,
-        clearCart,
-      }}
-    >
-      {children}
-    </CartContext.Provider>
-  );
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
 export function useCart() {
   const context = useContext(CartContext);
-
-  if (!context) {
-    throw new Error("useCart must be used inside CartProvider");
-  }
-
+  if (!context) throw new Error("useCart must be used inside CartProvider");
   return context;
 }

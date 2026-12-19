@@ -1,8 +1,8 @@
-
-export default function Spinner() {
+export default function Spinner({ label = "Loading…" }) {
   return (
-    <div className="flex justify-center items-center p-8">
-      <div className="h-8 w-8 rounded-full border-4 border-gray-200 border-t-orange-600 animate-spin" />
+    <div className="flex flex-col items-center justify-center gap-3 p-10 text-ink/60">
+      <div className="h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-flame" />
+      <p className="text-sm font-medium">{label}</p>
     </div>
   );
 }

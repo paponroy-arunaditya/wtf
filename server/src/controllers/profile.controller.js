@@ -1,4 +1,5 @@
 import { ApiError } from "../utils/ApiError.js";
+import { MAX_ADDRESSES } from "../models/Customer.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 export const updateWhatsapp = asyncHandler(async (req, res) => {
@@ -18,7 +19,8 @@ export const getAddresses = (req, res) => {
 
 export const addAddress = asyncHandler(async (req, res) => {
   const c = req.customer;
-  if (c.addresses.length >= 2) throw new ApiError(400, "Maximum 2 addresses allowed");
+  if (c.addresses.length >= MAX_ADDRESSES)
+    throw new ApiError(400, `Maximum ${MAX_ADDRESSES} addresses allowed`);
   c.addresses.push({ ...req.body, isDefault: c.addresses.length === 0 });
   await c.save();
   res.status(201).json({ success: true, addresses: c.addresses });

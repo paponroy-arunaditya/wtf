@@ -1,20 +1,32 @@
-
 import Link from "next/link";
 
 export default function Footer() {
   return (
-    <footer className="border-t mt-12">
-      <div className="max-w-6xl mx-auto p-6 flex flex-col sm:flex-row justify-between gap-4 text-sm text-gray-500">
-
-        <p>© 2026 Wow Tasty Food.</p>
-
-        <div className="flex gap-4">
-          <Link href="/menu">Menu</Link>
-          <Link href="/about">About</Link>
-          <Link href="/contact">Contact</Link>
+    <footer className="mt-16 bg-ink text-cream">
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:grid-cols-3">
+        <div>
+          <p className="font-display text-2xl font-extrabold">
+            WTF <span className="text-amber-glow">· Wow Tasty Food</span>
+          </p>
+          <p className="mt-2 max-w-xs text-cream/65">
+            Big flavour, small prices. Kolkata-style rolls, momo, noodles and coffee — everything ₹100 or less.
+          </p>
         </div>
-
+        <nav aria-label="Footer" className="space-y-2 font-semibold">
+          <Link href="/menu" className="block hover:text-amber-glow">Menu</Link>
+          <Link href="/orders" className="block hover:text-amber-glow">My orders</Link>
+          <Link href="/about" className="block hover:text-amber-glow">About</Link>
+          <Link href="/contact" className="block hover:text-amber-glow">Contact</Link>
+        </nav>
+        <div className="text-cream/75">
+          <p className="font-display font-bold text-cream">Open hours</p>
+          <p className="mt-2">Every day · 11 AM – 10 PM</p>
+          <p className="mt-1">Free delivery within 1.5 km · ₹16/km beyond · Cash on delivery</p>
+        </div>
       </div>
+      <p className="border-t border-white/10 py-4 text-center text-sm text-cream/50">
+        Made with 🔥 in Kolkata · WTF — Wow Tasty Food
+      </p>
     </footer>
   );
 }

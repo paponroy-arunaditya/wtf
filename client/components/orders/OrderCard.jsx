@@ -1,0 +1,127 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { orderAPI } from "@/lib/axios";
+import { useCart } from "@/context/CartContext";
+import { formatDateTime, formatINR, statusLabel } from "@/lib/format";
+import StatusTimeline from "./StatusTimeline";
+import Button from "@/components/ui/Button";
+import ErrorText from "@/components/ui/ErrorText";
+
+const badgeClass = (status) =>
+  ({
+    pending: "bg-amber-100 text-amber-800",
+    accepted: "bg-sky-100 text-sky-800",
+    preparing: "bg-orange-100 text-orange-800",
+    out_for_delivery: "bg-violet-100 text-violet-800",
+    delivered: "bg-green-100 text-green-800",
+    cancelled: "bg-red-100 text-red-700",
+    rejected: "bg-red-100 text-red-700",
+  })[status] || "bg-ink/10 text-ink";
+
+export default function OrderCard({ order, onChanged, compact = false }) {
+  const router = useRouter();
+  const { replaceCart, openCart } = useCart();
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const reorder = async () => {
+    setBusy("reorder");
+    setError("");
+    try {
+      const { data } = await orderAPI.reorder(order._id);
+      if (!data.cart?.length) {
+        setError("Those items aren't available right now.");
+        return;
+      }
+      replaceCart(data.cart);
+      if (data.unavailable?.length) {
+        setNotice(`Added what's available — skipped: ${data.unavailable.map((u) => u.name).join(", ")}`);
+      }
+      openCart();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const cancel = async () => {
+    if (!window.confirm("Cancel this order? This works only before the restaurant accepts it.")) return;
+    setBusy("cancel");
+    setError("");
+    try {
+      const { data } = await orderAPI.cancelOrder(order._id);
+      onChanged?.(data.order);
+    } catch (err) {
+      setError(err.message);
+      onChanged?.();
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <article className="rounded-3xl border border-ink/10 bg-paper p-5 shadow-[0_12px_30px_-22px_rgba(23,19,16,0.5)]">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="font-display text-lg font-bold">{order.orderNumber}</h3>
+          <p className="text-sm text-ink/55">{formatDateTime(order.createdAt)}</p>
+        </div>
+        <span className={`rounded-full px-3 py-1 text-sm font-bold ${badgeClass(order.status)}`}>
+          {statusLabel(order.status)}
+        </span>
+      </div>
+
+      <ul className="mt-3 space-y-1 text-[15px]">
+        {order.items?.map((i, idx) => (
+          <li key={idx} className="flex justify-between gap-3">
+            <span>
+              {i.name} <span className="text-ink/50">({i.variantLabel}) × {i.qty}</span>
+            </span>
+            <span className="font-semibold">{formatINR(i.price * i.qty)}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-dashed border-ink/15 pt-3 text-sm">
+        <span className="text-ink/60">
+          Cash on delivery
+          {order.deliveryFee > 0 && <> · delivery {formatINR(order.deliveryFee)}</>}
+          {order.deliveryFee === 0 && <> · free delivery</>}
+        </span>
+        <span className="text-base font-extrabold">{formatINR(order.total)}</span>
+      </div>
+
+      {!compact && (
+        <div className="mt-5">
+          <StatusTimeline status={order.status} />
+        </div>
+      )}
+
+      {notice && <p className="mt-3 text-sm font-medium text-amber-700">{notice}</p>}
+      <div className="mt-3"><ErrorText>{error}</ErrorText></div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="outline" onClick={reorder} loading={busy === "reorder"}>
+          ↻ Reorder
+        </Button>
+        <Button variant="ghost" onClick={() => router.push(`/orders/${order._id}`)}>
+          Track / details
+        </Button>
+        {order.status === "pending" && (
+          <Button variant="danger" onClick={cancel} loading={busy === "cancel"} className="ml-auto">
+            Cancel order
+          </Button>
+        )}
+      </div>
+      {order.status !== "pending" && !["delivered", "cancelled", "rejected"].includes(order.status) && (
+        <p className="mt-2 text-xs text-ink/50">Cancellation is available only before the restaurant accepts your order.</p>
+      )}
+      <Link href={`/orders/${order._id}`} className="sr-only">View order {order.orderNumber}</Link>
+    </article>
+  );
+}

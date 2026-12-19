@@ -22,11 +22,20 @@ const orderSchema = new mongoose.Schema(
     orderNumber: { type: String, unique: true, required: true },
     items: { type: [orderItemSchema], validate: (v) => v.length > 0 },
     subtotal: { type: Number, required: true },
+    deliveryFee: { type: Number, default: 0 },
+    // Shop -> customer distance the delivery fee was calculated from.
+    distanceKm: { type: Number, default: null },
+    discount: { type: Number, default: 0 },
     total: { type: Number, required: true },
     address: {
       label: String,
+      house: String,
       line1: { type: String, required: true },
+      area: String,
       landmark: String,
+      pincode: String,
+      lat: Number,
+      lng: Number,
     },
     whatsappNumber: { type: String, required: true },
     note: { type: String, default: "", maxlength: 300 },
@@ -34,7 +43,14 @@ const orderSchema = new mongoose.Schema(
     statusHistory: [
       { status: String, at: { type: Date, default: Date.now }, _id: false },
     ],
+    // Cash on Delivery is the only payment method. The owner delivers
+    // the food himself and collects cash on delivery.
     paymentMethod: { type: String, enum: ["cod"], default: "cod" },
+    paymentStatus: {
+      type: String,
+      enum: ["pending", "paid", "pay_later"],
+      default: "pay_later",
+    },
   },
   { timestamps: true }
 );
