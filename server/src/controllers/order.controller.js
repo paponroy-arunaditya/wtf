@@ -4,12 +4,12 @@ import { buildOrderItems, generateOrderNumber } from "../services/order.service.
 import { ApiError } from "../utils/ApiError.js";
 import { assertOpen } from "../utils/businessHours.js";
 import { calculateBill, getShopLocation, haversineKm } from "../utils/pricing.js";
+import { MAX_DELIVERY_RADIUS_KM } from "../utils/orderLimits.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 const ONGOING = ["pending", "accepted", "preparing", "out_for_delivery"];
 
 export const createOrder = asyncHandler(async (req, res) => {
-  assertOpen(); // 11 AM – 10 PM IST, enforced server-side
 
   const c = req.customer;
   if (!c.profileComplete) throw new ApiError(400, "Complete your profile (WhatsApp number and age confirmation) first");
@@ -35,9 +35,18 @@ export const createOrder = asyncHandler(async (req, res) => {
     );
   }
 
+  if (distanceKm > MAX_DELIVERY_RADIUS_KM) {
+    throw new ApiError(
+      400,
+      `Sorry, we deliver within ${MAX_DELIVERY_RADIUS_KM} km of the shop — this address is ${distanceKm.toFixed(1)} km away.`
+    );
+  }
+
   const { items, subtotal } = await buildOrderItems(cart);
   const bill = calculateBill(subtotal, distanceKm);
   const { deliveryFee, discount, total } = bill;
+
+  assertOpen(); // 11 AM – 10 PM IST, enforced server-side
 
   const order = await Order.create({
     customer: c._id,
@@ -70,10 +79,23 @@ export const createOrder = asyncHandler(async (req, res) => {
 });
 
 export const listOrders = asyncHandler(async (req, res) => {
-  const orders = await Order.find({ customer: req.customer._id }).sort({ createdAt: -1 }).lean();
+  // Paginated (newest first); ongoing/past are derived from the page so
+  // existing clients keep working. ?limit= (1-50, default 20) & ?offset=
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  const filter = { customer: req.customer._id };
+  const [orders, total] = await Promise.all([
+    Order.find(filter).sort({ createdAt: -1 }).skip(offset).limit(limit).lean(),
+    Order.countDocuments(filter),
+  ]);
   const ongoing = orders.filter((o) => ONGOING.includes(o.status));
   const past = orders.filter((o) => !ONGOING.includes(o.status));
-  res.json({ success: true, ongoing, past });
+  res.json({
+    success: true,
+    ongoing,
+    past,
+    pagination: { limit, offset, total, hasMore: offset + orders.length < total },
+  });
 });
 
 export const getOrder = asyncHandler(async (req, res) => {

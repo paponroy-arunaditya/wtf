@@ -30,6 +30,8 @@ const customerSchema = new mongoose.Schema(
     emailVerified: { type: Boolean, default: false },
     googleId: { type: String, unique: true, sparse: true },
     authProvider: { type: String, enum: ["otp", "google"], default: "otp" },
+    // Bumped on logout to revoke all previously issued JWTs.
+    tokenVersion: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
@@ -42,6 +44,7 @@ customerSchema.set("toJSON", {
   virtuals: true,
   transform: (_doc, ret) => {
     delete ret.__v;
+    delete ret.tokenVersion;
     delete ret.id;
     return ret;
   },

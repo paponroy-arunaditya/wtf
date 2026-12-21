@@ -1,7 +1,35 @@
 import MenuItem from "../models/MenuItem.js";
 import { ApiError } from "../utils/ApiError.js";
+import {
+  MAX_ORDER_LINES,
+  MAX_QTY_PER_LINE,
+  MAX_TOTAL_UNITS,
+  MAX_ORDER_SUBTOTAL,
+} from "../utils/orderLimits.js";
 
 export async function buildOrderItems(cartItems) {
+  // Merge duplicate item+variant lines before applying caps, so splitting
+  // one item across many lines cannot bypass quantity limits.
+  const merged = new Map();
+  for (const c of cartItems) {
+    const key = `${c.itemId}:${c.variantId}`;
+    const prev = merged.get(key);
+    merged.set(key, prev ? { ...prev, qty: prev.qty + c.qty } : { ...c });
+  }
+  cartItems = [...merged.values()];
+  if (cartItems.length > MAX_ORDER_LINES) {
+    throw new ApiError(400, `Too many different items (max ${MAX_ORDER_LINES})`);
+  }
+  const totalUnits = cartItems.reduce((sum, c) => sum + c.qty, 0);
+  if (totalUnits > MAX_TOTAL_UNITS) {
+    throw new ApiError(400, `Too many items in one order (max ${MAX_TOTAL_UNITS})`);
+  }
+  for (const c of cartItems) {
+    if (c.qty > MAX_QTY_PER_LINE) {
+      throw new ApiError(400, `Quantity per item is capped at ${MAX_QTY_PER_LINE}`);
+    }
+  }
+
   const ids = [...new Set(cartItems.map((c) => c.itemId))];
   const menuItems = await MenuItem.find({ _id: { $in: ids } });
   const byId = new Map(menuItems.map((m) => [m._id.toString(), m]));
@@ -25,6 +53,12 @@ export async function buildOrderItems(cartItems) {
   }
 
   const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+  if (subtotal > MAX_ORDER_SUBTOTAL) {
+    throw new ApiError(
+      400,
+      `Order value is capped at ₹${MAX_ORDER_SUBTOTAL} online — please call the shop for bulk orders`
+    );
+  }
   return { items, subtotal };
 }
 
