@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useOpenNow } from "@/lib/useOpenNow";
+import { useMounted } from "@/lib/useMounted";
 import ProfileAside from "@/components/profile/ProfileAside";
 import AddressMapPicker from "@/components/profile/AddressMapPicker";
 
@@ -15,7 +16,13 @@ export default function Navbar() {
   const { totalItems, openCart } = useCart();
   const [asideOpen, setAsideOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const open = useOpenNow();
+  const openNow = useOpenNow();
+  // Navbar hydrates inside a Suspense boundary, possibly after the auth/cart
+  // providers resolved — gate client-only state so the hydration render
+  // matches the server HTML (no customer, empty cart, open snapshot).
+  const mounted = useMounted();
+  const shownCustomer = mounted ? customer : null;
+  const open = mounted ? openNow : true;
   const [lastPath, setLastPath] = useState(pathname);
   if (pathname !== lastPath) {
     setLastPath(pathname);
@@ -23,7 +30,7 @@ export default function Navbar() {
   }
 
   const defaultAddress =
-    customer?.addresses?.find((a) => a.isDefault) || customer?.addresses?.[0];
+    shownCustomer?.addresses?.find((a) => a.isDefault) || shownCustomer?.addresses?.[0];
   const deliverLabel = defaultAddress
     ? `${defaultAddress.label}${defaultAddress.area ? ` · ${defaultAddress.area}` : ""}`
     : "Set your address";
@@ -43,7 +50,7 @@ export default function Navbar() {
             aria-label="Open profile panel"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-ink/15 bg-paper text-lg hover:border-flame"
           >
-            {customer ? customer.firstName?.[0]?.toUpperCase() : "☰"}
+            {shownCustomer ? shownCustomer.firstName?.[0]?.toUpperCase() : "☰"}
           </button>
 
           <Link href="/" className="flex shrink-0 items-center gap-2">
@@ -60,7 +67,7 @@ export default function Navbar() {
 
           <button
             type="button"
-            onClick={() => (customer ? setPickerOpen(true) : setAsideOpen(true))}
+            onClick={() => (shownCustomer ? setPickerOpen(true) : setAsideOpen(true))}
             className="ml-1 hidden min-w-0 items-center gap-1.5 rounded-full px-3 py-2 text-left hover:bg-ink/5 md:flex"
             aria-label="Change delivery address"
           >
@@ -81,18 +88,26 @@ export default function Navbar() {
           <button
             type="button"
             onClick={openCart}
-            aria-label={`Open cart, ${totalItems} items`}
+            aria-label={`Open cart, ${mounted ? totalItems : 0} items`}
             className="relative ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-lg text-cream transition hover:bg-coal sm:ml-2"
           >
             🛒
-            {totalItems > 0 && (
+            {mounted && totalItems > 0 && (
               <span className="absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full bg-flame px-1 text-xs font-extrabold text-white ring-2 ring-cream">
                 {totalItems}
               </span>
             )}
           </button>
 
-          {!loading && !customer && (
+          {(!mounted || loading) && (
+            <span
+              aria-hidden
+              className="invisible shrink-0 rounded-full bg-flame px-4 py-2.5 font-bold text-white"
+            >
+              Login
+            </span>
+          )}
+          {mounted && !loading && !customer && (
             <Link
               href="/auth"
               className="shrink-0 rounded-full bg-flame px-4 py-2.5 font-bold text-white shadow-[0_8px_18px_-8px_rgba(240,78,18,0.9)] hover:bg-flame-dark"

@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import Spinner from "@/components/ui/Spinner";
 import Button from "@/components/ui/Button";
+import { useMounted } from "@/lib/useMounted";
 
 export default function RequireAuth({ children }) {
   const { customer, loading } = useAuth();
-  if (loading) return <Spinner label="Checking your session…" />;
+  const mounted = useMounted();
+  if (!mounted || loading) return <Spinner label="Checking your session…" />;
   if (!customer) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center">

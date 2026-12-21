@@ -3,11 +3,13 @@
 import { usePathname } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { formatINR } from "@/lib/format";
+import { useMounted } from "@/lib/useMounted";
 
 export default function MobileCartBar() {
   const pathname = usePathname();
   const { totalItems, total, openCart, isCartOpen } = useCart();
-  if (totalItems === 0 || isCartOpen || pathname === "/checkout" || pathname === "/cart") return null;
+  const mounted = useMounted();
+  if (!mounted || totalItems === 0 || isCartOpen || pathname === "/checkout" || pathname === "/cart") return null;
   return (
     <button
       type="button"
