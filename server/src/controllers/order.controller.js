@@ -3,7 +3,8 @@ import MenuItem from "../models/MenuItem.js";
 import { buildOrderItems, generateOrderNumber } from "../services/order.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { assertOpen } from "../utils/businessHours.js";
-import { calculateBill, getShopLocation, haversineKm } from "../utils/pricing.js";
+import { calculateBill, haversineKm } from "../utils/pricing.js";
+import { getShopSettings } from "../services/shopSettings.service.js";
 import { MAX_DELIVERY_RADIUS_KM } from "../utils/orderLimits.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -26,8 +27,10 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw new ApiError(400, "WhatsApp number must be one of your saved numbers");
   }
 
+  // Shop pin/hours/open-closed come from owner settings (env-seeded).
+  const settings = await getShopSettings();
   // Delivery fee is distance-based, so the address needs a map pin.
-  const distanceKm = haversineKm(getShopLocation(), address);
+  const distanceKm = haversineKm(settings, address);
   if (distanceKm == null) {
     throw new ApiError(
       400,
@@ -46,7 +49,7 @@ export const createOrder = asyncHandler(async (req, res) => {
   const bill = calculateBill(subtotal, distanceKm);
   const { deliveryFee, discount, total } = bill;
 
-  assertOpen(); // 11 AM – 10 PM IST, enforced server-side
+  assertOpen(new Date(), settings); // hours + manual Closed toggle, server-side
 
   const order = await Order.create({
     customer: c._id,
@@ -72,7 +75,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     paymentMethod: "cod", // Cash on Delivery only
     paymentStatus: "pay_later", // owner collects cash when he delivers
     status: "pending",
-    statusHistory: [{ status: "pending" }],
+    statusHistory: [{ status: "pending", actor: "customer" }],
   });
 
   res.status(201).json({ success: true, order });
@@ -108,7 +111,7 @@ export const cancelOrder = asyncHandler(async (req, res) => {
   // Atomic: succeeds only if still pending, so it cannot race with the owner accepting
   const order = await Order.findOneAndUpdate(
     { _id: req.params.id, customer: req.customer._id, status: "pending" },
-    { $set: { status: "cancelled" }, $push: { statusHistory: { status: "cancelled", at: new Date() } } },
+    { $set: { status: "cancelled" }, $push: { statusHistory: { status: "cancelled", at: new Date(), actor: "customer" } } },
     { returnDocument: "after" }
   );
   if (!order) {
@@ -131,7 +134,7 @@ export const reorder = asyncHandler(async (req, res) => {
   for (const i of order.items) {
     const m = byId.get(i.menuItem.toString());
     const v = m?.variants.id(i.variantId);
-    if (!m || !m.isAvailable || !v) {
+    if (!m || !m.isAvailable || m.isDeleted || !v) {
       unavailable.push({ name: i.name, variantLabel: i.variantLabel });
       continue;
     }

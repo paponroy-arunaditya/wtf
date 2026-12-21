@@ -11,6 +11,7 @@ delete process.env.GOOGLE_CLIENT_ID;
 // Shop pin for delivery-fee maths (Esplanade, Kolkata placeholder).
 process.env.SHOP_LAT = "22.5726";
 process.env.SHOP_LNG = "88.3639";
+process.env.OWNER_EMAIL = "owner@example.com";
 
 import assert from "node:assert";
 import mongoose from "mongoose";
@@ -25,6 +26,8 @@ const { isOpenAt, assertOpen } = await import("../src/utils/businessHours.js");
 const { calculateBill, deliveryFeeForDistance, getShopLocation, haversineKm } =
   await import("../src/utils/pricing.js");
 const { default: Otp } = await import("../src/models/Otp.js");
+const { default: ShopSettings } = await import("../src/models/ShopSettings.js");
+const { buildOrderItems } = await import("../src/services/order.service.js");
 const { capturedMail } = await import("../src/services/mail.service.js");
 const { getJwtSecret } = await import("../src/config/env.js");
 
@@ -37,12 +40,46 @@ for (const doc of menuDocs) await doc.validate();
 
 const query = (value) => ({
   sort: () => query(value),
+  populate: () => query(value),
   skip: (n) => query(Array.isArray(value) ? value.slice(n) : value),
   limit: (n) => query(Array.isArray(value) ? value.slice(0, n) : value),
   lean: async () => value,
   then: (resolve, reject) => Promise.resolve(value).then(resolve, reject),
 });
-MenuItem.find = () => query(menuDocs);
+const matchValue = (actual, cond) => {
+  if (cond && typeof cond === "object" && !(cond instanceof Date) && !Array.isArray(cond)) {
+    if ("$ne" in cond) return String(actual) !== String(cond.$ne);
+    if ("$in" in cond) return cond.$in.map(String).includes(String(actual));
+    if ("$gte" in cond || "$lt" in cond) {
+      const t = new Date(actual).getTime();
+      return (!cond.$gte || t >= cond.$gte.getTime()) && (!cond.$lt || t < cond.$lt.getTime());
+    }
+  }
+  return String(actual) === String(cond);
+};
+const matches = (doc, filter = {}) =>
+  Object.entries(filter).every(([k, cond]) => {
+    if (k === "$or") return cond.some((f) => matches(doc, f));
+    return matchValue(doc[k], cond);
+  });
+MenuItem.find = (filter = {}) => query(menuDocs.filter((d) => matches(d, filter)));
+MenuItem.findOne = (filter = {}) => {
+  const doc = menuDocs.find((d) => matches(d, filter)) || null;
+  return query(doc ? doc.toObject() : null);
+};
+MenuItem.create = async (obj) => {
+  const doc = new MenuItem(obj);
+  await doc.validate();
+  menuDocs.push(doc);
+  return doc;
+};
+MenuItem.findOneAndUpdate = async (filter, update) => {
+  const doc = menuDocs.find((d) => matches(d, filter));
+  if (!doc) return null;
+  Object.assign(doc, update.$set);
+  await doc.validate();
+  return doc;
+};
 
 const customer = new Customer({
   email: "amit@example.com",
@@ -107,21 +144,50 @@ const lastOtpFor = (email, purpose) =>
   [...capturedMail].reverse().find((m) => m.to === email && m.purpose === purpose)?.code;
 
 let savedOrder = null;
+const orders = [];
 Order.create = async (obj) => {
   savedOrder = new Order(obj);
+  savedOrder.createdAt = savedOrder.createdAt || new Date();
+  savedOrder.updatedAt = savedOrder.updatedAt || new Date();
   await savedOrder.validate();
+  orders.push(savedOrder);
   return savedOrder;
 };
-Order.find = () => query(savedOrder ? [savedOrder.toObject()] : []);
-Order.findOne = () => query(savedOrder ? savedOrder.toObject() : null);
+Order.find = (filter = {}) =>
+  query(orders.filter((o) => matches(o, filter)).map((o) => o.toObject()));
+Order.findOne = (filter = {}) => {
+  const doc = orders.find((o) => matches(o, filter));
+  return query(doc ? doc.toObject() : null);
+};
+Order.findById = (id) => {
+  const doc = orders.find((o) => String(o._id) === String(id));
+  return query(doc ? doc.toObject() : null);
+};
 Order.findOneAndUpdate = async (filter, update) => {
-  if (!savedOrder || savedOrder.status !== filter.status) return null;
-  savedOrder.status = update.$set.status;
-  savedOrder.statusHistory.push(update.$push.statusHistory);
-  return savedOrder;
+  const doc = orders.find((o) => matches(o, filter));
+  if (!doc) return null;
+  if (update.$set) Object.assign(doc, update.$set);
+  if (update.$push?.statusHistory) doc.statusHistory.push(update.$push.statusHistory);
+  return doc;
 };
-Order.exists = async () => Boolean(savedOrder);
-Order.countDocuments = async () => (savedOrder ? 1 : 0);
+Order.exists = async (filter = {}) => orders.some((o) => matches(o, filter));
+Order.countDocuments = async (filter = {}) =>
+  orders.filter((o) => matches(o, filter)).length;
+
+// ShopSettings singleton stub
+let settingsDoc = null;
+ShopSettings.findOne = async () => settingsDoc;
+ShopSettings.create = async (obj) => {
+  settingsDoc = new ShopSettings(obj);
+  await settingsDoc.validate();
+  return settingsDoc;
+};
+ShopSettings.findOneAndUpdate = async (filter, update) => {
+  if (!settingsDoc) return null;
+  Object.assign(settingsDoc, update.$set);
+  await settingsDoc.validate();
+  return settingsDoc;
+};
 // ---------------------------------------------------------------------------
 
 const server = app.listen(0);
@@ -466,6 +532,184 @@ try {
       assert.match(created.data.message, /closed/);
     });
     console.log("  (outside 11–22 IST: order-flow checks replaced by the closed check)");
+  }
+
+
+  console.log("Owner backend (same OTP login, OWNER_EMAIL gate)");
+  check("regular customer is not owner", () => assert.equal(me.data.customer.isOwner, false));
+  const custOwnerTry = await call("GET", "/owner/summary", { token });
+  const anonOwnerTry = await call("GET", "/owner/summary");
+  check("customer token 403 / no token 401 on owner APIs", () => {
+    assert.equal(custOwnerTry.status, 403);
+    assert.equal(anonOwnerTry.status, 401);
+  });
+  await call("POST", "/auth/customer/login", { body: { email: "owner@example.com" } });
+  await new Promise((r) => setTimeout(r, 50));
+  const ownerOtp = lastOtpFor("owner@example.com", "login");
+  const wrongOtp = ownerOtp === "000000" ? "000001" : "000000";
+  const ownerWrong = await call("POST", "/auth/customer/verify-otp", {
+    body: { email: "owner@example.com", otp: wrongOtp, purpose: "login" },
+  });
+  const ownerVerify = await call("POST", "/auth/customer/verify-otp", {
+    body: { email: "owner@example.com", otp: ownerOtp, purpose: "login" },
+  });
+  check("owner logs in via regular OTP (no prior customer record), isOwner=true", () => {
+    assert.ok(ownerOtp, "owner OTP mail captured");
+    assert.equal(ownerWrong.status, 400);
+    assert.equal(ownerVerify.status, 200, JSON.stringify(ownerVerify.data));
+    assert.equal(ownerVerify.data.customer.isOwner, true);
+  });
+  const ownerCustomer = customersByEmail.get("owner@example.com");
+  const ownerToken = signCustomerToken(ownerCustomer);
+  const ownerMe = await call("GET", "/auth/customer/me", { token: ownerToken });
+  check("GET /me reports isOwner for owner session", () =>
+    assert.equal(ownerMe.data.customer.isOwner, true));
+  delete process.env.OWNER_EMAIL;
+  const ownerDisabled = await call("GET", "/owner/summary", { token: ownerToken });
+  process.env.OWNER_EMAIL = "owner@example.com";
+  check("OWNER_EMAIL unset disables owner access (fail closed)", () =>
+    assert.equal(ownerDisabled.status, 403));
+
+  const settings0 = await call("GET", "/owner/settings", { token: ownerToken });
+  check("owner settings seeded from env placeholder", () => {
+    assert.equal(settings0.status, 200, JSON.stringify(settings0.data));
+    assert.equal(settings0.data.settings.lat, 22.5726);
+    assert.equal(settings0.data.settings.isOpen, true);
+    assert.equal(settings0.data.settings.openHour, 11);
+  });
+  const settingsPatch = await call("PATCH", "/owner/settings", {
+    token: ownerToken, body: { address: "Salt Lake, Kolkata", lat: 22.5867, lng: 88.4172 },
+  });
+  const configAfter = await call("GET", "/config");
+  check("settings PATCH changes public config pin (delivery measured from there)", () => {
+    assert.equal(settingsPatch.status, 200, JSON.stringify(settingsPatch.data));
+    assert.equal(configAfter.data.shop.lat, 22.5867);
+    assert.equal(configAfter.data.shop.address, "Salt Lake, Kolkata");
+    assert.equal(
+      deliveryFeeForDistance(haversineKm(configAfter.data.shop, { lat: 22.5867, lng: 88.4172 })), 0);
+  });
+  await call("PATCH", "/owner/settings", {
+    token: ownerToken, body: { address: "Esplanade, Kolkata (placeholder)", lat: 22.5726, lng: 88.3639 },
+  });
+
+  // Menu management
+  const newItem = await call("POST", "/owner/menu", {
+    token: ownerToken,
+    body: {
+      name: "Test Special Roll", category: "Rolls", description: "Smoke item",
+      variants: [{ label: "Regular", price: 80 }], isVeg: false, sortOrder: 99,
+    },
+  });
+  const newItemId = newItem.data.item?._id;
+  const dupItem = await call("POST", "/owner/menu", {
+    token: ownerToken,
+    body: { name: "Test Special Roll", category: "Rolls", variants: [{ label: "Regular", price: 80 }] },
+  });
+  check("owner creates menu item; duplicate name 409", () => {
+    assert.equal(newItem.status, 201, JSON.stringify(newItem.data));
+    assert.equal(newItem.data.item.slug, "test-special-roll");
+    assert.equal(dupItem.status, 409);
+  });
+  const menuAfterCreate = await call("GET", "/menu");
+  check("public menu reflects new item", () =>
+    assert.ok(menuAfterCreate.data.categories.flatMap((c) => c.items)
+      .some((i) => i.name === "Test Special Roll")));
+  await call("PATCH", `/owner/menu/${newItemId}/availability`, {
+    token: ownerToken, body: { isAvailable: false },
+  });
+  let unavailableBlocked = false;
+  try {
+    await buildOrderItems([{ itemId: String(newItemId),
+      variantId: String(newItem.data.item.variants[0]._id), qty: 1 }]);
+  } catch { unavailableBlocked = true; }
+  check("unavailable item is not orderable", () => assert.equal(unavailableBlocked, true));
+  const editedItem = await call("PATCH", `/owner/menu/${newItemId}`, {
+    token: ownerToken, body: { isAvailable: true, displayOrder: 5 },
+  });
+  check("owner edits item (displayOrder alias maps to sortOrder)", () => {
+    assert.equal(editedItem.status, 200, JSON.stringify(editedItem.data));
+    assert.equal(editedItem.data.item.sortOrder, 5);
+    assert.equal(editedItem.data.item.isAvailable, true);
+  });
+  await call("DELETE", `/owner/menu/${newItemId}`, { token: ownerToken });
+  const menuAfterDelete = await call("GET", "/menu");
+  const ownerMenuAfter = await call("GET", "/owner/menu", { token: ownerToken });
+  check("soft-deleted item hidden from public + owner menu", () => {
+    assert.ok(!menuAfterDelete.data.categories.flatMap((c) => c.items)
+      .some((i) => i.name === "Test Special Roll"));
+    assert.ok(!ownerMenuAfter.data.items.some((i) => i.name === "Test Special Roll"));
+  });
+
+  if (isOpenAt()) {
+    // Second pending order to reject; far order (₹241) to deliver.
+    const second = await call("POST", "/orders", { token, body: orderBody });
+    const secondId = second.data.order._id;
+    const farOrder = orders.find((o) => o.total === 241 && o.status === "pending");
+    const newList = await call("GET", "/owner/orders?filter=new", { token: ownerToken });
+    check("GET /owner/orders?filter=new contains pending orders", () => {
+      assert.equal(newList.status, 200, JSON.stringify(newList.data));
+      assert.ok(newList.data.orders.some((o) => String(o._id) === String(secondId)));
+      assert.ok(newList.data.orders.every((o) => o.status === "pending"));
+    });
+    const skip = await call("PATCH", `/owner/orders/${farOrder._id}/status`, {
+      token: ownerToken, body: { status: "delivered" },
+    });
+    check("invalid transition pending->delivered rejected", () =>
+      assert.equal(skip.status, 400));
+    const rejected = await call("PATCH", `/owner/orders/${secondId}/status`, {
+      token: ownerToken, body: { status: "rejected", reason: "Out of stock" },
+    });
+    check("owner rejects pending order with reason, actor=owner in history", () => {
+      assert.equal(rejected.status, 200, JSON.stringify(rejected.data));
+      assert.equal(rejected.data.order.status, "rejected");
+      assert.equal(rejected.data.order.rejectionReason, "Out of stock");
+      assert.equal(rejected.data.order.statusHistory.at(-1).actor, "owner");
+    });
+    for (const status of ["accepted", "preparing", "out_for_delivery", "delivered"]) {
+      const r = await call("PATCH", `/owner/orders/${farOrder._id}/status`, {
+        token: ownerToken, body: { status },
+      });
+      assert.equal(r.status, 200, `${status}: ${JSON.stringify(r.data)}`);
+      if (status === "delivered") {
+        check("delivered marks COD paid + collectedAt (revenue on delivery)", () => {
+          assert.equal(r.data.order.paymentStatus, "paid");
+          assert.ok(r.data.order.collectedAt);
+        });
+      }
+    }
+    const cash = await call("PATCH", `/owner/orders/${farOrder._id}/cash-collected`, {
+      token: ownerToken,
+    });
+    check("cash-collected on delivered order is ok (idempotent)", () => {
+      assert.equal(cash.status, 200);
+      assert.equal(cash.data.order.paymentStatus, "paid");
+    });
+    const backwards = await call("PATCH", `/owner/orders/${farOrder._id}/status`, {
+      token: ownerToken, body: { status: "accepted" },
+    });
+    check("backwards transition from delivered rejected", () =>
+      assert.equal(backwards.status, 400));
+    const summary = await call("GET", "/owner/summary", { token: ownerToken });
+    check("today summary counts delivered revenue (IST)", () => {
+      assert.equal(summary.status, 200, JSON.stringify(summary.data));
+      assert.ok(summary.data.summary.ordersToday >= 3);
+      assert.equal(summary.data.summary.revenueToday, 241);
+      assert.equal(summary.data.summary.deliveryFeesToday, 91);
+      assert.equal(summary.data.summary.completedToday, 1);
+    });
+    // Manual Closed toggle blocks ordering even in hours.
+    await call("PATCH", "/owner/settings", { token: ownerToken, body: { isOpen: false } });
+    const closedTry = await call("POST", "/orders", { token, body: orderBody });
+    await call("PATCH", "/owner/settings", { token: ownerToken, body: { isOpen: true } });
+    check("manual Closed toggle blocks ordering with clear error", () => {
+      assert.equal(closedTry.status, 400, JSON.stringify(closedTry.data));
+      assert.match(closedTry.data.message, /paused|closed/i);
+    });
+  } else {
+    const summary = await call("GET", "/owner/summary", { token: ownerToken });
+    check("owner summary responds outside hours", () =>
+      assert.equal(summary.status, 200, JSON.stringify(summary.data)));
+    console.log("  (outside 11–22 IST: order-desk transition checks skipped)");
   }
 
   const spamStatuses = [];

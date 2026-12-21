@@ -17,6 +17,9 @@ const menuItemSchema = new mongoose.Schema(
       validate: (v) => v.length > 0,
     },
     isAvailable: { type: Boolean, default: true },
+    // Soft delete: owner-deleted items disappear from menu/ordering but
+    // old orders (which snapshot name/price) stay intact.
+    isDeleted: { type: Boolean, default: false },
     isVeg: { type: Boolean, default: true },
     isBestseller: { type: Boolean, default: false },
     sortOrder: { type: Number, default: 0 },

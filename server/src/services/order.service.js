@@ -38,7 +38,7 @@ export async function buildOrderItems(cartItems) {
   for (const c of cartItems) {
     const m = byId.get(c.itemId);
     if (!m) throw new ApiError(400, "An item in your cart no longer exists");
-    if (!m.isAvailable) throw new ApiError(400, `${m.name} is currently unavailable`);
+    if (!m.isAvailable || m.isDeleted) throw new ApiError(400, `${m.name} is currently unavailable`);
     const v = m.variants.id(c.variantId);
     if (!v) throw new ApiError(400, `Invalid option for ${m.name}`);
 

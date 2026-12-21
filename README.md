@@ -6,10 +6,11 @@ more — every item ₹100 or less. Open daily 11 AM – 10 PM IST.
 - `client/` — Next.js 16 + React 19 + Tailwind 4 customer app
   (menu with swipeable category rail, cart drawer, checkout, order
   tracking/reorder/cancel, left profile aside, map address picker)
-- `server/` — Node + Express + MongoDB customer APIs
-  (email-OTP/Google auth, menu, orders, profile + addresses)
-
-The owner dashboard is a separate app (not in this repo yet).
+- `server/` — Node + Express + MongoDB APIs in one server: customer
+  (email-OTP/Google auth, menu, orders, profile + addresses) and owner
+  (settings, order desk, menu management) under `/api/owner/*`.
+- Owner UI lives in the same client at `/owner` (dashboard, orders,
+  menu, settings), visible only to the owner account.
 
 ## Run locally
 
@@ -36,7 +37,8 @@ npm run dev            # http://localhost:3000
 
 ## Environment variables
 
-Server (`server/.env`): `PORT`, `MONGO_URI`, `JWT_SECRET`
+Server (`server/.env`): `PORT`, `MONGO_URI`, `JWT_SECRET`, `OWNER_EMAIL`
+(the one email that gets owner access — see below)
 (required, ≥32 random chars — the server refuses to start with a
 placeholder), `CORS_ORIGINS` (comma-separated, include the client
 origin), `GMAIL_USER` + `GMAIL_APP_PASSWORD` (email OTP), optional
@@ -64,8 +66,10 @@ no trailing `/api`), optional `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
   Kolkata): the owner will set the real shop address in the owner
   app later, once the owner backend/settings exist. Until then it
   can be set via `SHOP_NAME`/`SHOP_ADDRESS`/`SHOP_LAT`/`SHOP_LNG`
-  in `server/.env`; `GET /api/config` already returns the shape a
-  future ShopSettings model will fill, so the client won't change.
+  in `server/.env` only as a seed; after first run the owner-set
+  ShopSettings record (name/address/pin/hours/open-closed, edited in
+  Owner > Settings) is what `GET /api/config`, delivery fees and
+  business-hours checks read.
 - Payment: **Cash on Delivery only** (`paymentMethod: "cod"`,
   `paymentStatus: "pay_later"`). The owner delivers the food
   himself — there are no delivery riders.
@@ -74,6 +78,33 @@ no trailing `/api`), optional `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
 - Addresses: up to 5 saved per customer, with map pin (lat/lng),
   area and PIN code; one is picked per order at checkout.
 - Offers/coupons and low-stock alerts are planned for later.
+
+## Owner access
+
+There is no separate owner login or signup. Set `OWNER_EMAIL` in
+`server/.env` to the shop email (e.g. `wtf.tasty.support@gmail.com`),
+then log in through the normal email-OTP login with that address: the
+session gets owner access (`isOwner` in `/api/auth/customer/me`, Owner
+link in the UI, `/api/owner/*` APIs). Every other email is a regular
+customer, and owner APIs re-check the email against `OWNER_EMAIL` on
+every request — changing the env var (and restarting) moves owner
+access and locks out the old email. Unset `OWNER_EMAIL` disables owner
+access entirely. `OWNER_EMAIL` is where the owner OTP is *received*;
+`GMAIL_USER`/`GMAIL_APP_PASSWORD` are the *sender* credentials (they
+may be the same account). Turn on 2-step verification for the owner
+inbox — whoever controls it controls the shop.
+
+Owner APIs (all require owner session): `GET /api/owner/summary`
+(today IST: orders, delivered revenue, pending/active counts),
+`GET|PATCH /api/owner/settings`, `GET /api/owner/orders?filter=new|active|completed|rejected`,
+`GET /api/owner/orders/:id`, `PATCH /api/owner/orders/:id/status`
+(pending→accepted→preparing→out_for_delivery→delivered, or rejected
+from pending/accepted; delivering marks COD paid/collected),
+`PATCH /api/owner/orders/:id/cash-collected`,
+`GET|POST /api/owner/menu`, `PATCH|DELETE /api/owner/menu/:id`
+(soft delete), `PATCH /api/owner/menu/:id/availability`.
+Not yet built: custom orders, sales calendar, expenses, customers
+list, notifications.
 
 ## Smoke test
 

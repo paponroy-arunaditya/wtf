@@ -2,6 +2,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { issueOtp, consumeOtp } from "../services/otp.service.js";
 import { MAX_ADDRESSES } from "../models/Customer.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { serializeCustomer } from "../utils/owner.js";
 
 // Changing WhatsApp numbers requires an OTP sent to the account email,
 // so a stolen session alone cannot hijack the order contact number.
@@ -16,7 +17,7 @@ export const updateWhatsapp = asyncHandler(async (req, res) => {
     whatsappNumber === req.customer.whatsappNumber &&
     (altWhatsappNumber || undefined) === (req.customer.altWhatsappNumber || undefined);
   if (unchanged) {
-    return res.json({ success: true, verificationRequired: false, customer: req.customer });
+    return res.json({ success: true, verificationRequired: false, customer: serializeCustomer(req.customer) });
   }
   await issueOtp(req.customer.email, "whatsapp_change", {
     pendingWhatsapp: {
@@ -44,7 +45,7 @@ export const verifyWhatsapp = asyncHandler(async (req, res) => {
   req.customer.whatsappNumber = pendingWhatsapp.whatsappNumber;
   req.customer.altWhatsappNumber = pendingWhatsapp.altWhatsappNumber || undefined;
   await req.customer.save();
-  res.json({ success: true, customer: req.customer });
+  res.json({ success: true, customer: serializeCustomer(req.customer) });
 });
 
 export const getAddresses = (req, res) => {

@@ -203,6 +203,7 @@ export default function ProfileAside({ onNavigate }) {
         {[
           ["/menu", "🍽️ Menu"],
           ["/orders", "📦 My orders"],
+          ...(customer.isOwner ? [["/owner", "🧑‍🍳 Owner"]] : []),
           ["/profile", "👤 Profile & settings"],
           ["/cart", "🛒 Cart"],
         ].map(([href, label]) => (

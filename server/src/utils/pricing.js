@@ -7,11 +7,9 @@ import { MAX_DELIVERY_RADIUS_KM } from "./orderLimits.js";
 export const FREE_RADIUS_KM = 1.5;
 export const PER_KM_RATE = 16;
 
-// Placeholder shop location (Esplanade, Kolkata). The owner will set the
-// real shop address in the owner app later; until the owner backend /
-// ShopSettings exist, this placeholder (or SHOP_LAT/SHOP_LNG/SHOP_NAME/
-// SHOP_ADDRESS in server/.env) is used — every delivery fee is measured
-// from this point.
+// Placeholder shop location (Esplanade, Kolkata), used only to seed
+// ShopSettings on first read (or via SHOP_* in server/.env). After that
+// the owner-set pin in settings wins — delivery fees measure from there.
 export const PLACEHOLDER_SHOP = {
   name: "WTF — Wow Tasty Food",
   address: "Esplanade, Kolkata (placeholder — owner to set real address)",
@@ -32,12 +30,23 @@ export function getShopLocation() {
   };
 }
 
-// Shape is stable for the client: when the owner backend lands, this can
-// read from a ShopSettings model instead of env/placeholder with no
-// client changes.
-export function shopConfig() {
+// settings (optional) is the owner-edited ShopSettings record; without
+// it we fall back to env/placeholder. Shape stays stable for the client.
+export function shopConfig(settings = null) {
+  const fallback = getShopLocation();
+  const shop = settings
+    ? {
+        name: settings.shopName || fallback.name,
+        address: settings.address ?? fallback.address,
+        lat: settings.lat,
+        lng: settings.lng,
+        isOpen: settings.isOpen !== false,
+        openHour: settings.openHour,
+        closeHour: settings.closeHour,
+      }
+    : { ...fallback, isOpen: true, openHour: 11, closeHour: 22 };
   return {
-    shop: getShopLocation(),
+    shop,
     delivery: { freeRadiusKm: FREE_RADIUS_KM, perKmRate: PER_KM_RATE, maxRadiusKm: MAX_DELIVERY_RADIUS_KM },
     payment: { methods: ["cod"] }, // Cash on Delivery only
   };

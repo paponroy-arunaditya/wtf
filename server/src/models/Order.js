@@ -41,8 +41,16 @@ const orderSchema = new mongoose.Schema(
     note: { type: String, default: "", maxlength: 300 },
     status: { type: String, enum: ORDER_STATUSES, default: "pending", index: true },
     statusHistory: [
-      { status: String, at: { type: Date, default: Date.now }, _id: false },
+      {
+        status: String,
+        at: { type: Date, default: Date.now },
+        actor: { type: String, enum: ["customer", "owner", "system"], default: "system" },
+        _id: false,
+      },
     ],
+    rejectionReason: { type: String, default: "", maxlength: 300 },
+    // When COD cash was collected (set on delivery — revenue counts then).
+    collectedAt: { type: Date, default: null },
     // Cash on Delivery is the only payment method. The owner delivers
     // the food himself and collects cash on delivery.
     paymentMethod: { type: String, enum: ["cod"], default: "cod" },

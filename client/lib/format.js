@@ -50,8 +50,13 @@ export const formatKm = (km) =>
 export const OPEN_HOUR = 11;
 export const CLOSE_HOUR = 22;
 
-/** Is WTF open right now (11 AM – 10 PM Asia/Kolkata)? */
-export function isOpenNow(date = new Date()) {
+/**
+ * Is WTF open right now (Asia/Kolkata)? Defaults 11 AM – 10 PM;
+ * shop settings from GET /api/config (manual Closed toggle + owner-set
+ * hours) override when provided. Server enforces the same on ordering.
+ */
+export function isOpenNow(date = new Date(), shop = null) {
+  if (shop && shop.isOpen === false) return false;
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Kolkata",
@@ -59,7 +64,9 @@ export function isOpenNow(date = new Date()) {
       hourCycle: "h23",
     }).format(date)
   );
-  return hour >= OPEN_HOUR && hour < CLOSE_HOUR;
+  const open = Number.isInteger(shop?.openHour) ? shop.openHour : OPEN_HOUR;
+  const close = Number.isInteger(shop?.closeHour) ? shop.closeHour : CLOSE_HOUR;
+  return hour >= open && hour < close;
 }
 
 export const ORDER_STEPS = [
