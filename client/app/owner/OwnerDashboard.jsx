@@ -6,6 +6,7 @@ import { ownerAPI } from "@/lib/axios";
 import { formatINR } from "@/lib/format";
 import OwnerShell from "@/components/owner/OwnerShell";
 import OwnerOrderCard from "@/components/owner/OwnerOrderCard";
+import UpcomingFeaturesCarousel from "@/components/owner/UpcomingFeaturesCarousel";
 import Spinner from "@/components/ui/Spinner";
 import ErrorText from "@/components/ui/ErrorText";
 import Button from "@/components/ui/Button";
@@ -92,8 +93,11 @@ export default function OwnerDashboard() {
         <Spinner label="Loading today's numbers…" />
       ) : (
         <>
+          {/* Top row: shop status left, coming-soon carousel top-right
+              where the duplicate top nav used to be (Amit, 2026-12-22). */}
+          <div className="mt-5 grid gap-4 lg:grid-cols-5">
           {settings && (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-ink/10 bg-ink p-5 text-cream">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-ink/10 bg-ink p-5 text-cream lg:col-span-2">
               <div>
                 <p className="font-display text-lg font-bold">
                   {settings.isOpen ? "🟢 Shop is open" : "🔴 Shop is closed"}
@@ -111,6 +115,10 @@ export default function OwnerDashboard() {
               </Button>
             </div>
           )}
+          <div className={settings ? "lg:col-span-3" : "lg:col-span-5"}>
+            <UpcomingFeaturesCarousel />
+          </div>
+          </div>
 
           <section aria-label="Today's summary" className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
             {CARDS.map((card) => {
