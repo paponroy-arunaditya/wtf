@@ -119,7 +119,7 @@ export default function OwnerShell({ title, subtitle, actions, children }) {
         </button>
       </aside>
 
-      <div className="min-w-0 flex-1 px-4 pb-6 pt-20 sm:pb-8 lg:px-0 lg:py-8">
+      <div className="min-w-0 flex-1 px-4 py-6 sm:pb-8 lg:px-0 lg:py-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="font-display text-3xl font-extrabold sm:text-4xl">{title}</h1>

@@ -45,23 +45,10 @@ export default function Navbar() {
 
   return (
     <>
-      {/* Owner small screens: no top nav bar — left aside only
-          (Amit, 2026-12-22). Floating trigger below opens it. */}
-      {isOwner && (
-        <button
-          type="button"
-          onClick={() => setAsideOpen(true)}
-          aria-label="Open owner panel"
-          className="fixed left-4 top-4 z-50 grid h-11 w-11 place-items-center rounded-full border-2 border-ink/15 bg-paper text-lg shadow-lg hover:border-flame lg:hidden"
-        >
-          ☰
-        </button>
-      )}
-      <header
-        className={`sticky top-0 z-50 border-b border-ink/10 bg-cream/90 backdrop-blur ${
-          isOwner ? "hidden lg:block" : ""
-        }`}
-      >
+      {/* Owner: top-left identity only (logo, shop name, Open/Closed) —
+          no top nav links; left aside/sidebar is the nav
+          (Amit, 2026-12-22). */}
+      <header className="sticky top-0 z-50 border-b border-ink/10 bg-cream/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:h-[72px] sm:gap-3">
           <button
             type="button"
@@ -80,7 +67,7 @@ export default function Navbar() {
             <span className="grid h-11 w-11 place-items-center rounded-2xl bg-flame font-display text-sm font-extrabold text-white shadow-[0_8px_18px_-8px_rgba(240,78,18,0.9)]">
               WTF
             </span>
-            <span className="hidden leading-tight min-[420px]:block">
+            <span className="leading-tight">
               <span className="block font-display text-lg font-extrabold">Wow Tasty Food</span>
               <span className={`block text-xs font-bold ${open ? "text-leaf" : "text-red-600"}`}>
                 {open ? "● Open · till 10 PM" : "○ Closed · opens 11 AM"}
@@ -106,9 +93,9 @@ export default function Navbar() {
 
           <nav
             className={`ml-auto hidden items-center gap-1 sm:flex ${
-              // Desktop owner: top nav duplicates the left sticky
-              // sidebar — hide it on lg+, keep logo/status top-left.
-              isOwner ? "lg:hidden" : ""
+              // Owner: top nav duplicates the left aside/sidebar —
+              // hide it at every size, keep logo/status top-left.
+              isOwner ? "hidden" : ""
             }`}
             aria-label="Main"
           >
@@ -135,7 +122,7 @@ export default function Navbar() {
               href="/owner/custom-orders?new=1"
               aria-label="New custom order"
               title="New custom order"
-              className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-full bg-flame text-2xl font-extrabold leading-none text-white shadow-[0_8px_18px_-8px_rgba(240,78,18,0.9)] transition hover:bg-flame-dark sm:ml-2 lg:hidden"
+              className="hidden"
             >
               +
             </Link>
