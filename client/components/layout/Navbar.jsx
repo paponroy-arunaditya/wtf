@@ -91,42 +91,19 @@ export default function Navbar() {
           </button>
           )}
 
-          <nav
-            className={`ml-auto hidden items-center gap-1 sm:flex ${
-              // Owner: top nav duplicates the left aside/sidebar —
-              // hide it at every size, keep logo/status top-left.
-              isOwner ? "hidden" : ""
-            }`}
-            aria-label="Main"
-          >
-            {isOwner ? (
-              <>
-                <Link href="/owner" className={linkClass("/owner")}>Dashboard</Link>
-                <Link href="/owner/orders" className={linkClass("/owner/orders")}>Orders</Link>
-                <Link href="/owner/custom-orders" className={linkClass("/owner/custom-orders")}>Custom Orders</Link>
-                <Link href="/owner/history" className={linkClass("/owner/history")}>History</Link>
-                <Link href="/owner/menu" className={linkClass("/owner/menu")}>Menu</Link>
-                <Link href="/owner/settings" className={linkClass("/owner/settings")}>Settings</Link>
-              </>
-            ) : (
-              <>
-                <Link href="/menu" className={linkClass("/menu")}>Menu</Link>
-                <Link href="/orders" className={linkClass("/orders")}>My orders</Link>
-                <Link href="/about" className={`${linkClass("/about")} hidden lg:block`}>About</Link>
-              </>
-            )}
-          </nav>
+          {/* Owner: NO top nav at any width — left sidebar/aside is the
+              only nav. Not rendered at all: a `hidden` class here was
+              overridden by `sm:flex` in Tailwind's cascade, which is
+              why the pill links reappeared on desktop (Amit, 2026-12-22). */}
+          {!isOwner && (
+            <nav className="ml-auto hidden items-center gap-1 sm:flex" aria-label="Main">
+              <Link href="/menu" className={linkClass("/menu")}>Menu</Link>
+              <Link href="/orders" className={linkClass("/orders")}>My orders</Link>
+              <Link href="/about" className={`${linkClass("/about")} hidden lg:block`}>About</Link>
+            </nav>
+          )}
 
-          {isOwner ? (
-            <Link
-              href="/owner/custom-orders?new=1"
-              aria-label="New custom order"
-              title="New custom order"
-              className="hidden"
-            >
-              +
-            </Link>
-          ) : (
+          {isOwner ? null : (
           <button
             type="button"
             onClick={openCart}
