@@ -82,6 +82,18 @@ export default function Navbar() {
           <nav className="ml-auto hidden items-center gap-1 sm:flex" aria-label="Main">
             <Link href="/menu" className={linkClass("/menu")}>Menu</Link>
             <Link href="/orders" className={linkClass("/orders")}>My orders</Link>
+            {shownCustomer?.isOwner && (
+              <Link
+                href="/owner"
+                className={`rounded-full px-3.5 py-2 font-semibold transition ${
+                  pathname.startsWith("/owner")
+                    ? "bg-flame text-white"
+                    : "text-flame hover:bg-flame/10"
+                }`}
+              >
+                Owner
+              </Link>
+            )}
             <Link href="/about" className={`${linkClass("/about")} hidden lg:block`}>About</Link>
           </nav>
 

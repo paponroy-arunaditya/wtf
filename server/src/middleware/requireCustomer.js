@@ -34,15 +34,23 @@ async function authenticate(req) {
   return { customer, payload };
 }
 
-export const requireCustomer = asyncHandler(async (req, res, next) => {
-  if (!readToken(req)) throw new ApiError(401, "Not authenticated");
+// Shared by requireCustomer and requireOwner. Returns {customer, payload}
+// or null; renews the cookie only when the token is near expiry.
+export async function authenticateCustomer(req, res) {
+  if (!readToken(req)) return null;
   const auth = await authenticate(req);
-  if (!auth) throw new ApiError(401, "Invalid or expired token");
-  req.customer = auth.customer;
-  // Renew only near expiry — no more sliding renewal on every request.
-  if (auth.payload.exp && auth.payload.exp * 1000 - Date.now() < RENEW_WITHIN_MS) {
+  if (!auth) return null;
+  if (res && auth.payload.exp && auth.payload.exp * 1000 - Date.now() < RENEW_WITHIN_MS) {
     setCustomerCookie(res, signCustomerToken(auth.customer));
   }
+  return auth;
+}
+
+export const requireCustomer = asyncHandler(async (req, res, next) => {
+  if (!readToken(req)) throw new ApiError(401, "Not authenticated");
+  const auth = await authenticateCustomer(req, res);
+  if (!auth) throw new ApiError(401, "Invalid or expired token");
+  req.customer = auth.customer;
   next();
 });
 

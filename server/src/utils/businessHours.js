@@ -15,16 +15,30 @@ export function kolkataHour(date = new Date()) {
   return Number(parts.find((p) => p.type === "hour")?.value ?? 0);
 }
 
-export function isOpenAt(date = new Date()) {
+// settings (optional): { isOpen, openHour, closeHour } from ShopSettings.
+// Defaults are the 11 AM–10 PM rule; the owner's manual Closed toggle
+// (isOpen=false) blocks ordering even inside hours.
+export function isOpenAt(date = new Date(), settings = null) {
+  if (settings && settings.isOpen === false) return false;
+  const open = Number.isInteger(settings?.openHour) ? settings.openHour : OPEN_HOUR;
+  const close = Number.isInteger(settings?.closeHour) ? settings.closeHour : CLOSE_HOUR;
   const hour = kolkataHour(date);
-  return hour >= OPEN_HOUR && hour < CLOSE_HOUR;
+  return hour >= open && hour < close;
 }
 
-export function assertOpen(date = new Date()) {
-  if (!isOpenAt(date)) {
+const hourLabel = (h) =>
+  h === 0 || h === 24 ? "12 AM" : h === 12 ? "12 PM" : h < 12 ? `${h} AM` : `${h - 12} PM`;
+
+export function assertOpen(date = new Date(), settings = null) {
+  if (settings && settings.isOpen === false) {
+    throw new ApiError(400, "WTF is closed right now — the shop has paused ordering.");
+  }
+  if (!isOpenAt(date, settings)) {
+    const open = Number.isInteger(settings?.openHour) ? settings.openHour : OPEN_HOUR;
+    const close = Number.isInteger(settings?.closeHour) ? settings.closeHour : CLOSE_HOUR;
     throw new ApiError(
       400,
-      "WTF is closed right now. We take orders between 11 AM and 10 PM."
+      `WTF is closed right now. We take orders between ${hourLabel(open)} and ${hourLabel(close)}.`
     );
   }
 }

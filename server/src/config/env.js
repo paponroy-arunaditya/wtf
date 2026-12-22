@@ -40,6 +40,13 @@ export function validateEnv() {
       problems.push(`${key} must be a number.`);
     }
   }
+  // OWNER_EMAIL: the one email that gets owner access via the regular
+  // OTP login. Optional (unset = owner access disabled, fail closed),
+  // but must be a valid email when set.
+  if (process.env.OWNER_EMAIL &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.OWNER_EMAIL.trim())) {
+    problems.push("OWNER_EMAIL must be a valid email address.");
+  }
   const sameSite = (process.env.COOKIE_SAMESITE || "lax").toLowerCase();
   if (!["lax", "strict", "none"].includes(sameSite)) {
     problems.push("COOKIE_SAMESITE must be lax, strict, or none.");

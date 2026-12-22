@@ -94,6 +94,39 @@ export const orderAPI = {
   cancelOrder: (id) => api.patch(`/orders/${id}/cancel`),
 };
 
+// ---------------- OWNER APIs ----------------
+// Owner uses the same customer OTP session; the server only honours
+// these when the logged-in customer has isOwner === true.
+
+export const ownerAPI = {
+  getSummary: () => api.get("/owner/summary"),
+
+  getSettings: () => api.get("/owner/settings"),
+
+  updateSettings: (data) => api.patch("/owner/settings", data),
+
+  // filter: "new" | "active" | "completed" | "rejected" | "all"
+  getOrders: ({ filter = "all", limit, offset } = {}) =>
+    api.get("/owner/orders", { params: { filter, limit, offset } }),
+
+  // status transitions are validated server-side; reason is for rejects.
+  updateOrderStatus: (id, status, reason) =>
+    api.patch(`/owner/orders/${id}/status`, reason ? { status, reason } : { status }),
+
+  markCashCollected: (id) => api.patch(`/owner/orders/${id}/cash-collected`),
+
+  getMenu: () => api.get("/owner/menu"),
+
+  createMenuItem: (data) => api.post("/owner/menu", data),
+
+  updateMenuItem: (id, data) => api.patch(`/owner/menu/${id}`, data),
+
+  deleteMenuItem: (id) => api.delete(`/owner/menu/${id}`),
+
+  setMenuItemAvailability: (id, isAvailable) =>
+    api.patch(`/owner/menu/${id}/availability`, { isAvailable }),
+};
+
 // ---------------- SHOP CONFIG API ----------------
 
 export const configAPI = {

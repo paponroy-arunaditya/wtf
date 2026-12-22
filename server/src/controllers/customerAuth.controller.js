@@ -9,6 +9,7 @@ import {
 } from "../services/token.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { isOwnerEmail, serializeCustomer } from "../utils/owner.js";
 
 // Generic responses: signup/login never reveal whether an account exists.
 const GENERIC_OTP_MESSAGE =
@@ -33,7 +34,10 @@ export const signup = asyncHandler(async (req, res) => {
 export const login = asyncHandler(async (req, res) => {
   const { email } = req.body;
   const customer = await Customer.findOne({ email, emailVerified: true });
-  if (customer) await issueOtp(email, "login"); // cooldown swallowed
+  // The owner (OWNER_EMAIL in .env) logs in through this same flow and
+  // may not have a customer record yet — still send the OTP. Response
+  // stays generic either way, so this reveals nothing.
+  if (customer || isOwnerEmail(email)) await issueOtp(email, "login"); // cooldown swallowed
   res.json({ success: true, message: GENERIC_OTP_MESSAGE });
 });
 
@@ -61,12 +65,19 @@ export const verifyOtp = asyncHandler(async (req, res) => {
       customer.emailVerified = true;
       await customer.save();
     }
-  } else {
-    if (!customer?.emailVerified) throw new ApiError(404, "Account not found");
+  } else if (!customer?.emailVerified) {
+    if (!isOwnerEmail(email)) throw new ApiError(404, "Account not found");
+    // First owner login: create a minimal account so the regular
+    // session/profile machinery works. Name/WhatsApp can be completed
+    // later like any customer; owner access comes from OWNER_EMAIL.
+    customer = customer
+      ? Object.assign(customer, { emailVerified: true })
+      : await Customer.create({ email, firstName: "Owner", emailVerified: true });
+    if (customer.save) await customer.save();
   }
 
   setCustomerCookie(res, signCustomerToken(customer));
-  res.json({ success: true, customer });
+  res.json({ success: true, customer: serializeCustomer(customer) });
 });
 
 export const googleAuth = asyncHandler(async (req, res) => {
@@ -111,11 +122,11 @@ export const googleAuth = asyncHandler(async (req, res) => {
   }
 
   setCustomerCookie(res, signCustomerToken(customer));
-  res.json({ success: true, customer });
+  res.json({ success: true, customer: serializeCustomer(customer) });
 });
 
 export const getMe = (req, res) => {
-  res.json({ success: true, customer: req.customer });
+  res.json({ success: true, customer: serializeCustomer(req.customer) });
 };
 
 export const updateMe = asyncHandler(async (req, res) => {
@@ -136,7 +147,7 @@ export const updateMe = asyncHandler(async (req, res) => {
   Object.assign(req.customer, rest);
   if (whatsappNumber) req.customer.whatsappNumber = whatsappNumber;
   await req.customer.save();
-  res.json({ success: true, customer: req.customer });
+  res.json({ success: true, customer: serializeCustomer(req.customer) });
 });
 
 export const logout = asyncHandler(async (req, res) => {

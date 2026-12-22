@@ -1,0 +1,146 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { useMounted } from "@/lib/useMounted";
+import Spinner from "@/components/ui/Spinner";
+import Button from "@/components/ui/Button";
+
+const NAV = [
+  { href: "/owner", label: "Dashboard", icon: "📊", exact: true },
+  { href: "/owner/orders", label: "Orders", icon: "🧾" },
+  { href: "/owner/menu", label: "Menu", icon: "🍽️" },
+  { href: "/owner/settings", label: "Settings", icon: "⚙️" },
+];
+
+/**
+ * Owner area shell: left aside on desktop, top tabs on mobile.
+ * Same customer OTP session as the shop — no separate owner login.
+ * The server enforces isOwner on every /api/owner/* call; this guard
+ * only decides what to render.
+ */
+export default function OwnerShell({ title, subtitle, actions, children }) {
+  const pathname = usePathname();
+  const { customer, loading } = useAuth();
+  // Gate on mounted so the hydration render (spinner) matches the
+  // server HTML even if the auth provider resolved first.
+  const mounted = useMounted();
+
+  if (!mounted || loading) return <Spinner label="Checking your session…" />;
+
+  if (!customer) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16 text-center">
+        <p className="text-6xl" aria-hidden>🔐</p>
+        <h1 className="mt-4 font-display text-3xl font-extrabold">Owner login</h1>
+        <p className="mt-2 text-ink/65">
+          Log in with your usual email OTP — the owner dashboard opens
+          automatically for the shop owner account.
+        </p>
+        <Link href="/auth">
+          <Button className="mt-6 px-8 py-3.5">Login / Sign up</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  if (!customer.isOwner) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16 text-center">
+        <p className="text-6xl" aria-hidden>🧑‍🍳</p>
+        <h1 className="mt-4 font-display text-3xl font-extrabold">Owner only</h1>
+        <p className="mt-2 text-ink/65">
+          This area is for the WTF shop owner. You&apos;re logged in as{" "}
+          {customer.email}, which isn&apos;t the owner account.
+        </p>
+        <Link href="/menu">
+          <Button className="mt-6 px-8 py-3.5">Back to the menu</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const isActive = (item) =>
+    item.exact ? pathname === item.href : pathname.startsWith(item.href);
+
+  return (
+    <div className="mx-auto flex max-w-7xl items-start lg:gap-6 lg:px-4">
+      {/* Desktop aside */}
+      <aside
+        aria-label="Owner"
+        className="sticky top-[88px] my-6 hidden w-60 shrink-0 rounded-3xl bg-ink p-4 text-cream lg:block"
+      >
+        <div className="border-b border-white/10 px-2 pb-4">
+          <p className="font-display text-xl font-extrabold">
+            WTF <span className="text-amber-glow">Owner</span>
+          </p>
+          <p className="mt-0.5 truncate text-sm text-cream/60">
+            {`${customer.firstName} ${customer.lastName || ""}`.trim()} · {customer.email}
+          </p>
+        </div>
+        <nav className="mt-3 space-y-1" aria-label="Owner sections">
+          {NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive(item) ? "page" : undefined}
+              className={`block rounded-xl px-3 py-2.5 font-semibold transition ${
+                isActive(item)
+                  ? "bg-flame text-white"
+                  : "text-cream/85 hover:bg-white/10 hover:text-cream"
+              }`}
+            >
+              <span aria-hidden>{item.icon}</span> {item.label}
+            </Link>
+          ))}
+        </nav>
+        <Link
+          href="/"
+          className="mt-3 block rounded-xl border-t border-white/10 px-3 pb-1 pt-4 font-semibold text-cream/70 hover:text-cream"
+        >
+          ← Back to shop
+        </Link>
+      </aside>
+
+      <div className="min-w-0 flex-1 px-4 py-6 sm:py-8 lg:px-0">
+        {/* Mobile tabs */}
+        <nav
+          aria-label="Owner sections"
+          className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 lg:hidden"
+        >
+          {NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive(item) ? "page" : undefined}
+              className={`shrink-0 rounded-full px-4 py-2 font-semibold transition ${
+                isActive(item)
+                  ? "bg-ink text-cream"
+                  : "border-2 border-ink/15 bg-paper text-ink/75 hover:border-flame hover:text-ink"
+              }`}
+            >
+              <span aria-hidden>{item.icon}</span> {item.label}
+            </Link>
+          ))}
+          <Link
+            href="/"
+            className="shrink-0 rounded-full border-2 border-ink/15 bg-paper px-4 py-2 font-semibold text-ink/75 hover:border-flame hover:text-ink"
+          >
+            ← Shop
+          </Link>
+        </nav>
+
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="font-display text-3xl font-extrabold sm:text-4xl">{title}</h1>
+            {subtitle && <p className="mt-1.5 text-ink/60">{subtitle}</p>}
+          </div>
+          {actions}
+        </div>
+
+        {children}
+      </div>
+    </div>
+  );
+}
