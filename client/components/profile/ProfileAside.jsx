@@ -26,7 +26,7 @@ export default function ProfileAside({ onNavigate }) {
   const [picker, setPicker] = useState({ open: false, address: null });
 
   useEffect(() => {
-    if (!customer) return;
+    if (!customer || customer.isOwner) return; // owner mode: no customer orders
     orderAPI
       .getOrders()
       .then(({ data }) => setOrders([...(data.ongoing || []), ...(data.past || [])]))
@@ -44,6 +44,62 @@ export default function ProfileAside({ onNavigate }) {
         <Link href="/auth" onClick={onNavigate}>
           <Button className="mt-4 w-full">Login / Sign up</Button>
         </Link>
+      </div>
+    );
+  }
+
+  // Owner mode: owner system only — no addresses, WhatsApp, previous
+  // orders or cart. Dashboard / Orders / Custom Orders / Menu / Settings.
+  if (customer.isOwner) {
+    const ownerName = `${customer.firstName} ${customer.lastName || ""}`.trim();
+    return (
+      <div className="flex h-full flex-col overflow-y-auto bg-ink text-cream">
+        <div className="border-b border-white/10 p-5">
+          <div className="flex items-center gap-3">
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-flame to-amber-glow font-display text-xl font-extrabold text-white">
+              🧑‍🍳
+            </span>
+            <div className="min-w-0">
+              <h2 className="truncate font-display text-xl font-extrabold">{ownerName || "Owner"}</h2>
+              <p className="truncate text-sm text-cream/65">{customer.email}</p>
+              <p className="mt-0.5 text-xs font-bold uppercase tracking-wide text-amber-glow">Restaurant owner</p>
+            </div>
+          </div>
+          <Link href="/owner/custom-orders?new=1" onClick={onNavigate}>
+            <Button className="mt-4 w-full">+ Custom order</Button>
+          </Link>
+        </div>
+        <nav className="flex-1 space-y-1 p-4" aria-label="Owner">
+          {[
+            ["/owner", "📊 Dashboard"],
+            ["/owner/orders", "🧾 Orders"],
+            ["/owner/custom-orders", "✏️ Custom Orders"],
+            ["/owner/menu", "🍽️ Menu"],
+            ["/owner/settings", "⚙️ Settings"],
+          ].map(([href, label]) => (
+            <Link
+              key={href}
+              href={href}
+              onClick={onNavigate}
+              className="block rounded-xl px-3 py-2.5 font-semibold text-cream/85 hover:bg-white/10 hover:text-cream"
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <div className="border-t border-white/10 p-4">
+          <button
+            type="button"
+            onClick={async () => {
+              await logout();
+              onNavigate?.();
+              router.push("/");
+            }}
+            className="block w-full rounded-xl px-3 py-2 text-left font-semibold text-red-300 hover:bg-white/10"
+          >
+            ⎋ Logout
+          </button>
+        </div>
       </div>
     );
   }
@@ -203,7 +259,6 @@ export default function ProfileAside({ onNavigate }) {
         {[
           ["/menu", "🍽️ Menu"],
           ["/orders", "📦 My orders"],
-          ...(customer.isOwner ? [["/owner", "🧑‍🍳 Owner"]] : []),
           ["/profile", "👤 Profile & settings"],
           ["/cart", "🛒 Cart"],
         ].map(([href, label]) => (

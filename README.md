@@ -8,9 +8,11 @@ more — every item ₹100 or less. Open daily 11 AM – 10 PM IST.
   tracking/reorder/cancel, left profile aside, map address picker)
 - `server/` — Node + Express + MongoDB APIs in one server: customer
   (email-OTP/Google auth, menu, orders, profile + addresses) and owner
-  (settings, order desk, menu management) under `/api/owner/*`.
+  (settings, order desk, custom orders, menu management) under `/api/owner/*`.
 - Owner UI lives in the same client at `/owner` (dashboard, orders,
-  menu, settings), visible only to the owner account.
+  custom orders, menu, settings). When the owner is logged in the
+  customer system disappears entirely (no cart, Deliver to, My Orders,
+  saved addresses or previous orders) and login lands on `/owner`.
 
 ## Run locally
 
@@ -101,6 +103,9 @@ Owner APIs (all require owner session): `GET /api/owner/summary`
 (pending→accepted→preparing→out_for_delivery→delivered, or rejected
 from pending/accepted; delivering marks COD paid/collected),
 `PATCH /api/owner/orders/:id/cash-collected`,
+`GET|POST /api/owner/custom-orders`, `PATCH /api/owner/custom-orders/:id/status`
+(owner-created walk-in/phone/WhatsApp orders; one check only —
+Pending/Completed; completing counts cash revenue),
 `GET|POST /api/owner/menu`, `PATCH|DELETE /api/owner/menu/:id`
 (soft delete), `PATCH /api/owner/menu/:id/availability`.
 Not yet built: custom orders, sales calendar, expenses, customers

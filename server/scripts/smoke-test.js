@@ -27,6 +27,7 @@ const { calculateBill, deliveryFeeForDistance, getShopLocation, haversineKm } =
   await import("../src/utils/pricing.js");
 const { default: Otp } = await import("../src/models/Otp.js");
 const { default: ShopSettings } = await import("../src/models/ShopSettings.js");
+const { default: CustomOrder } = await import("../src/models/CustomOrder.js");
 const { buildOrderItems } = await import("../src/services/order.service.js");
 const { capturedMail } = await import("../src/services/mail.service.js");
 const { getJwtSecret } = await import("../src/config/env.js");
@@ -173,6 +174,31 @@ Order.findOneAndUpdate = async (filter, update) => {
 Order.exists = async (filter = {}) => orders.some((o) => matches(o, filter));
 Order.countDocuments = async (filter = {}) =>
   orders.filter((o) => matches(o, filter)).length;
+
+// CustomOrder in-memory stub (same matcher as Order)
+const customOrders = [];
+CustomOrder.create = async (obj) => {
+  const doc = new CustomOrder(obj);
+  doc.createdAt = doc.createdAt || new Date();
+  doc.updatedAt = doc.updatedAt || new Date();
+  await doc.validate();
+  customOrders.push(doc);
+  return doc;
+};
+CustomOrder.find = (filter = {}) =>
+  query(customOrders.filter((o) => matches(o, filter)).map((o) => o.toObject()));
+CustomOrder.findById = (id) => {
+  const doc = customOrders.find((o) => String(o._id) === String(id));
+  return query(doc ? doc.toObject() : null);
+};
+CustomOrder.findOneAndUpdate = async (filter, update) => {
+  const doc = customOrders.find((o) => matches(o, filter));
+  if (!doc) return null;
+  if (update.$set) Object.assign(doc, update.$set);
+  return doc;
+};
+CustomOrder.countDocuments = async (filter = {}) =>
+  customOrders.filter((o) => matches(o, filter)).length;
 
 // ShopSettings singleton stub
 let settingsDoc = null;
@@ -711,6 +737,62 @@ try {
       assert.equal(summary.status, 200, JSON.stringify(summary.data)));
     console.log("  (outside 11–22 IST: order-desk transition checks skipped)");
   }
+
+  // Custom orders: Pending/Completed only, owner-only, revenue on completion.
+  const summaryBefore = await call("GET", "/owner/summary", { token: ownerToken });
+  const coffee = menuDocs.find((m) => m.name === "Coffee");
+  const custTry = await call("POST", "/owner/custom-orders", {
+    token, body: { items: [{ name: "X", price: 10, qty: 1 }] },
+  });
+  const customCreated = await call("POST", "/owner/custom-orders", {
+    token: ownerToken,
+    body: {
+      source: "walk_in", customerName: "Walk-in guest",
+      items: [
+        { menuItem: String(coffee._id), variantId: String(coffee.variants[0]._id), qty: 2 },
+        { name: "Special thali", price: 150, qty: 1 },
+      ],
+      deliveryFee: 0, discount: 10,
+    },
+  });
+  check("custom order: customer 403; owner creates Pending (menu price server-side + one-off)", () => {
+    assert.equal(custTry.status, 403);
+    assert.equal(customCreated.status, 201, JSON.stringify(customCreated.data));
+    assert.equal(customCreated.data.order.status, "pending");
+    assert.equal(customCreated.data.order.subtotal, 190); // 2x Coffee 20 + 150
+    assert.equal(customCreated.data.order.total, 180);
+    assert.equal(customCreated.data.order.items[1].isCustom, true);
+  });
+  const customId = customCreated.data.order._id;
+  const tooBig = await call("POST", "/owner/custom-orders", {
+    token: ownerToken, body: { items: [{ name: "Bulk", price: 100, qty: 21 }] },
+  });
+  const customList = await call("GET", "/owner/custom-orders?status=pending", { token: ownerToken });
+  check("custom order caps enforced; pending feed lists it", () => {
+    assert.equal(tooBig.status, 400);
+    assert.ok(customList.data.orders.some((o) => String(o._id) === String(customId)));
+  });
+  const customDone = await call("PATCH", `/owner/custom-orders/${customId}/status`, {
+    token: ownerToken, body: { status: "completed" },
+  });
+  const summaryAfter = await call("GET", "/owner/summary", { token: ownerToken });
+  check("custom Pending->Completed marks cash paid + counts in summary revenue", () => {
+    assert.equal(customDone.data.order.status, "completed");
+    assert.equal(customDone.data.order.paymentStatus, "paid");
+    assert.ok(customDone.data.order.completedAt);
+    assert.equal(
+      summaryAfter.data.summary.revenueToday - summaryBefore.data.summary.revenueToday, 180);
+    assert.equal(summaryAfter.data.summary.customPendingCount,
+      summaryBefore.data.summary.customPendingCount);
+  });
+  const customUndo = await call("PATCH", `/owner/custom-orders/${customId}/status`, {
+    token: ownerToken, body: { status: "pending" },
+  });
+  check("custom Completed->Pending undo reopens (cash pending again)", () => {
+    assert.equal(customUndo.data.order.status, "pending");
+    assert.equal(customUndo.data.order.paymentStatus, "pending");
+    assert.equal(customUndo.data.order.completedAt, null);
+  });
 
   const spamStatuses = [];
   for (let i = 0; i < 6; i += 1) {
