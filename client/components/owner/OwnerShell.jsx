@@ -17,7 +17,8 @@ const NAV = [
 ];
 
 /**
- * Owner area shell: left aside on desktop, top tabs on mobile.
+ * Owner area shell: left aside only — sticky sidebar on desktop,
+ * slide-in drawer on small screens (no top nav, Amit 2026-12-22).
  * Same customer OTP session as the shop — no separate owner login.
  * The server enforces isOwner on every /api/owner/* call; this guard
  * only decides what to render.
@@ -118,34 +119,7 @@ export default function OwnerShell({ title, subtitle, actions, children }) {
         </button>
       </aside>
 
-      <div className="min-w-0 flex-1 px-4 py-6 sm:py-8 lg:px-0">
-        {/* Mobile tabs */}
-        <nav
-          aria-label="Owner sections"
-          className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 lg:hidden"
-        >
-          {NAV.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive(item) ? "page" : undefined}
-              className={`shrink-0 rounded-full px-4 py-2 font-semibold transition ${
-                isActive(item)
-                  ? "bg-ink text-cream"
-                  : "border-2 border-ink/15 bg-paper text-ink/75 hover:border-flame hover:text-ink"
-              }`}
-            >
-              <span aria-hidden>{item.icon}</span> {item.label}
-            </Link>
-          ))}
-          <Link
-            href="/owner/custom-orders?new=1"
-            className="shrink-0 rounded-full bg-flame px-4 py-2 font-bold text-white hover:bg-flame-dark"
-          >
-            + Custom order
-          </Link>
-        </nav>
-
+      <div className="min-w-0 flex-1 px-4 pb-6 pt-20 sm:pb-8 lg:px-0 lg:py-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="font-display text-3xl font-extrabold sm:text-4xl">{title}</h1>
