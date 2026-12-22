@@ -58,8 +58,7 @@ export default function OwnerMenuPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [togglingId, setTogglingId] = useState("");
-  // editing: null = form closed, "new" = adding, otherwise the item.
-  const [editing, setEditing] = useState(null);
+  const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(blankForm);
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -136,26 +135,9 @@ export default function OwnerMenuPage() {
   const openAdd = () => {
     setForm(blankForm());
     setFormError("");
-    setEditing("new");
+    setAdding(true);
   };
 
-  const openEdit = (item) => {
-    setForm({
-      name: item.name || "",
-      description: item.description || "",
-      category: item.category || "",
-      image: item.image || "",
-      variants: item.variants?.length
-        ? item.variants.map((v) => ({ label: v.label || "", price: String(v.price ?? "") }))
-        : [{ label: "Regular", price: "" }],
-      isAvailable: item.isAvailable !== false,
-      isVeg: !!item.isVeg,
-      isBestseller: !!item.isBestseller,
-      sortOrder: item.sortOrder ?? item.displayOrder ?? 0,
-    });
-    setFormError("");
-    setEditing(item);
-  };
 
   const setField = (name) => (e) => setForm((f) => ({ ...f, [name]: e.target.value }));
   const setVariant = (idx, name) => (e) =>
@@ -189,12 +171,8 @@ export default function OwnerMenuPage() {
     setSaving(true);
     setFormError("");
     try {
-      if (editing === "new") {
-        await ownerAPI.createMenuItem({ ...payload, slug: slugify(payload.name) });
-      } else {
-        await ownerAPI.updateMenuItem(editing._id, payload);
-      }
-      setEditing(null);
+      await ownerAPI.createMenuItem({ ...payload, slug: slugify(payload.name) });
+      setAdding(false);
       await load();
     } catch (err) {
       setFormError(err.errors?.[0]?.message || err.message || "Could not save the item.");
@@ -304,9 +282,6 @@ export default function OwnerMenuPage() {
                         label={`${item.name} available`}
                         onChange={(v) => toggleAvailability(item, v)}
                       />
-                      <Button variant="outline" className="px-3.5 py-1.5" onClick={() => openEdit(item)}>
-                        Edit
-                      </Button>
                       <button
                         type="button"
                         aria-label={`Delete ${item.name}`}
@@ -325,9 +300,9 @@ export default function OwnerMenuPage() {
       )}
 
       <Modal
-        open={!!editing}
-        onClose={() => setEditing(null)}
-        title={editing === "new" ? "Add new item" : `Edit ${editing?.name || "item"}`}
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="Add new item"
         wide
       >
         <form onSubmit={save} className="space-y-4">
@@ -453,9 +428,9 @@ export default function OwnerMenuPage() {
           <ErrorText>{formError}</ErrorText>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" loading={saving} className="flex-1 py-3 sm:flex-none sm:px-8">
-              {editing === "new" ? "Add to menu" : "Save changes"}
+              Add to menu
             </Button>
-            <Button variant="outline" onClick={() => setEditing(null)} disabled={saving}>
+            <Button variant="outline" onClick={() => setAdding(false)} disabled={saving}>
               Cancel
             </Button>
           </div>

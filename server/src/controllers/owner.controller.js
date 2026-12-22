@@ -393,24 +393,6 @@ export const createMenuItem = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, item });
 });
 
-export const updateMenuItem = asyncHandler(async (req, res) => {
-  const patch = normalizeMenuPatch(req.body);
-  if (patch.name) {
-    const clash = await MenuItem.findOne({
-      _id: { $ne: req.params.id },
-      $or: [{ name: patch.name }, { slug: patch.slug }],
-    }).lean();
-    if (clash) throw new ApiError(409, "A menu item with this name already exists");
-  }
-  const item = await MenuItem.findOneAndUpdate(
-    { _id: req.params.id, isDeleted: { $ne: true } },
-    { $set: patch },
-    { returnDocument: "after", runValidators: true }
-  );
-  if (!item) throw new ApiError(404, "Item not found");
-  res.json({ success: true, item });
-});
-
 export const setMenuAvailability = asyncHandler(async (req, res) => {
   const item = await MenuItem.findOneAndUpdate(
     { _id: req.params.id, isDeleted: { $ne: true } },

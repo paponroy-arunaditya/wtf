@@ -42,9 +42,6 @@ const menuFields = {
 };
 
 export const menuCreateSchema = z.object(menuFields);
-export const menuUpdateSchema = z
-  .object(Object.fromEntries(Object.entries(menuFields).map(([k, v]) => [k, v.optional()])))
-  .refine((v) => Object.keys(v).length > 0, { message: "Nothing to update" });
 
 export const availabilitySchema = z.object({ isAvailable: z.boolean() });
 

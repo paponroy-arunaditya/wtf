@@ -649,14 +649,11 @@ try {
       variantId: String(newItem.data.item.variants[0]._id), qty: 1 }]);
   } catch { unavailableBlocked = true; }
   check("unavailable item is not orderable", () => assert.equal(unavailableBlocked, true));
-  const editedItem = await call("PATCH", `/owner/menu/${newItemId}`, {
-    token: ownerToken, body: { isAvailable: true, displayOrder: 5 },
+  const editAttempt = await call("PATCH", `/owner/menu/${newItemId}`, {
+    token: ownerToken, body: { displayOrder: 5, isAvailable: true },
   });
-  check("owner edits item (displayOrder alias maps to sortOrder)", () => {
-    assert.equal(editedItem.status, 200, JSON.stringify(editedItem.data));
-    assert.equal(editedItem.data.item.sortOrder, 5);
-    assert.equal(editedItem.data.item.isAvailable, true);
-  });
+  check("menu item edit endpoint removed (404)", () =>
+    assert.equal(editAttempt.status, 404, JSON.stringify(editAttempt.data)));
   await call("DELETE", `/owner/menu/${newItemId}`, { token: ownerToken });
   const menuAfterDelete = await call("GET", "/menu");
   const ownerMenuAfter = await call("GET", "/owner/menu", { token: ownerToken });

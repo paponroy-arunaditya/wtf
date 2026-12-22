@@ -134,7 +134,6 @@ export const ownerAPI = {
 
   createMenuItem: (data) => api.post("/owner/menu", data),
 
-  updateMenuItem: (id, data) => api.patch(`/owner/menu/${id}`, data),
 
   deleteMenuItem: (id) => api.delete(`/owner/menu/${id}`),
 

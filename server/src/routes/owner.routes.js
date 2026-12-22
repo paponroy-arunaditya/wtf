@@ -4,12 +4,12 @@ import { validate } from "../middleware/validate.js";
 import {
   getSettings, patchSettings, listOwnerOrders, getOwnerOrder,
   updateOrderStatus, markCashCollected, ownerSummary, listOwnerMenu,
-  createMenuItem, updateMenuItem, setMenuAvailability, deleteMenuItem,
+  createMenuItem, setMenuAvailability, deleteMenuItem,
   listCustomOrders, createCustomOrder, updateCustomOrderStatus, listHistory,
 } from "../controllers/owner.controller.js";
 import {
   settingsSchema, orderStatusSchema, menuCreateSchema,
-  menuUpdateSchema, availabilitySchema, customOrderCreateSchema, customOrderStatusSchema,
+  availabilitySchema, customOrderCreateSchema, customOrderStatusSchema,
 } from "../validators/owner.validator.js";
 
 // All owner APIs: logged in via regular OTP + email == OWNER_EMAIL.
@@ -32,7 +32,6 @@ router.patch("/custom-orders/:id/status", validate(customOrderStatusSchema), upd
 
 router.get("/menu", listOwnerMenu);
 router.post("/menu", validate(menuCreateSchema), createMenuItem);
-router.patch("/menu/:id", validate(menuUpdateSchema), updateMenuItem);
 router.patch("/menu/:id/availability", validate(availabilitySchema), setMenuAvailability);
 router.delete("/menu/:id", deleteMenuItem);
 
