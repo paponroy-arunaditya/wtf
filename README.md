@@ -104,8 +104,9 @@ Owner APIs (all require owner session): `GET /api/owner/summary`
 from pending/accepted; delivering marks COD paid/collected),
 `PATCH /api/owner/orders/:id/cash-collected`,
 `GET|POST /api/owner/custom-orders`, `PATCH /api/owner/custom-orders/:id/status`
-(owner-created custom orders: menu items + delivery fee only; one check
-only — Pending/Completed; completing counts cash revenue),
+(owner-created custom orders: menu items + delivery fee only; tracked
+Pending → Served → Cash Collected, one step at a time; revenue counts
+only at Cash Collected),
 `GET|POST /api/owner/menu`, `PATCH|DELETE /api/owner/menu/:id`
 (soft delete), `PATCH /api/owner/menu/:id/availability`.
 Not yet built: sales calendar, expenses, customers
