@@ -62,6 +62,11 @@ export default function OwnerMenuPage() {
   const [form, setForm] = useState(blankForm);
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteSearch, setDeleteSearch] = useState("");
+  const [deleteSelected, setDeleteSelected] = useState([]);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -181,14 +186,61 @@ export default function OwnerMenuPage() {
     }
   };
 
-  const remove = async (item) => {
-    if (!window.confirm(`Delete "${item.name}" from the menu? Customers won't see it anymore.`)) return;
-    setError("");
+  const openDelete = () => {
+    setDeleteSearch("");
+    setDeleteSelected([]);
+    setDeleteError("");
+    setDeleting(true);
+  };
+
+  const deleteGroups = useMemo(() => {
+    const q = deleteSearch.trim().toLowerCase();
+    const visible = items.filter(
+      (i) =>
+        !q ||
+        i.name?.toLowerCase().includes(q) ||
+        i.category?.toLowerCase().includes(q)
+    );
+    const byCategory = new Map();
+    for (const item of visible) {
+      const key = item.category || "Other";
+      if (!byCategory.has(key)) byCategory.set(key, []);
+      byCategory.get(key).push(item);
+    }
+    return [...byCategory.entries()];
+  }, [items, deleteSearch]);
+
+  const toggleDeleteSelected = (id) =>
+    setDeleteSelected((list) =>
+      list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
+    );
+
+  const confirmDelete = async () => {
+    const chosen = items.filter((i) => deleteSelected.includes(i._id));
+    if (chosen.length === 0) return;
+    const names = chosen.map((i) => `"${i.name}"`).join(", ");
+    if (
+      !window.confirm(
+        `Delete ${chosen.length} item${chosen.length > 1 ? "s" : ""} (${names}) from the menu? Customers won't see ${chosen.length > 1 ? "them" : "it"} anymore.`
+      )
+    )
+      return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    const deletedIds = [];
     try {
-      await ownerAPI.deleteMenuItem(item._id);
-      setItems((list) => list.filter((i) => i._id !== item._id));
+      for (const item of chosen) {
+        await ownerAPI.deleteMenuItem(item._id);
+        deletedIds.push(item._id);
+      }
+      setItems((list) => list.filter((i) => !deletedIds.includes(i._id)));
+      setDeleting(false);
     } catch (err) {
-      setError(err.message || "Could not delete the item.");
+      setItems((list) => list.filter((i) => !deletedIds.includes(i._id)));
+      setDeleteSelected((list) => list.filter((id) => !deletedIds.includes(id)));
+      setDeleteError(err.message || "Could not delete the item.");
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -196,7 +248,14 @@ export default function OwnerMenuPage() {
     <OwnerShell
       title="Menu 🍽️"
       subtitle="Prices, availability and what's on the menu today."
-      actions={<Button onClick={openAdd}>+ Add new item</Button>}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={openDelete} disabled={items.length === 0}>
+            🗑️ Delete item
+          </Button>
+          <Button onClick={openAdd}>+ Add new item</Button>
+        </div>
+      }
     >
       <input
         value={search}
@@ -282,14 +341,6 @@ export default function OwnerMenuPage() {
                         label={`${item.name} available`}
                         onChange={(v) => toggleAvailability(item, v)}
                       />
-                      <button
-                        type="button"
-                        aria-label={`Delete ${item.name}`}
-                        onClick={() => remove(item)}
-                        className="grid h-9 w-9 place-items-center rounded-full text-red-600 hover:bg-red-50"
-                      >
-                        🗑️
-                      </button>
                     </div>
                   </li>
                 );
@@ -435,6 +486,81 @@ export default function OwnerMenuPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal open={deleting} onClose={() => setDeleting(false)} title="Delete item" wide>
+        <p className="text-sm text-ink/60">
+          Pick the item{deleteSelected.length > 1 ? "s" : ""} to remove from the menu.
+          Customers won&apos;t see deleted items anymore.
+        </p>
+        <input
+          value={deleteSearch}
+          onChange={(e) => setDeleteSearch(e.target.value)}
+          placeholder="Search items or categories…"
+          aria-label="Search items to delete"
+          className="mt-4 w-full rounded-full border-2 border-ink/15 bg-paper px-4 py-2.5 outline-none focus:border-flame"
+        />
+        <div className="mt-4 max-h-[50vh] space-y-5 overflow-y-auto pr-1">
+          {deleteGroups.length === 0 ? (
+            <p className="py-8 text-center text-ink/55">Nothing matches that search.</p>
+          ) : (
+            deleteGroups.map(([category, categoryItems]) => (
+              <section key={category} aria-label={category}>
+                <h3 className="mb-2 font-display font-bold">
+                  <span aria-hidden>{categoryMeta(category).emoji}</span> {category}
+                </h3>
+                <ul className="space-y-2">
+                  {categoryItems.map((item) => {
+                    const checked = deleteSelected.includes(item._id);
+                    return (
+                      <li key={item._id}>
+                        <label
+                          className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 transition ${
+                            checked
+                              ? "border-red-300 bg-red-50"
+                              : "border-ink/10 bg-paper hover:border-ink/25"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleDeleteSelected(item._id)}
+                            aria-label={`Select ${item.name} for deletion`}
+                            className="h-5 w-5 shrink-0 accent-red-600"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-semibold">{item.name}</span>
+                            <span className="block truncate text-sm text-ink/55">
+                              {item.variants
+                                ?.map((v) => `${v.label} ${formatINR(v.price)}`)
+                                .join(" · ")}
+                              {!item.isAvailable && " · Unavailable"}
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))
+          )}
+        </div>
+        <div className="mt-4"><ErrorText>{deleteError}</ErrorText></div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            onClick={confirmDelete}
+            loading={deleteBusy}
+            disabled={deleteSelected.length === 0}
+            variant="danger"
+            className="flex-1 py-3 sm:flex-none sm:px-8"
+          >
+            Delete selected{deleteSelected.length > 0 ? ` (${deleteSelected.length})` : ""}
+          </Button>
+          <Button variant="outline" onClick={() => setDeleting(false)} disabled={deleteBusy}>
+            Cancel
+          </Button>
+        </div>
       </Modal>
     </OwnerShell>
   );
