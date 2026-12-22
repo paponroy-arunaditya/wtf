@@ -824,6 +824,33 @@ try {
     assert.equal(customUndo2.data.order.servedAt, null);
   });
 
+  // Size/variant pricing: server prices the chosen size, rejects bad variant.
+  const chickenNoodles = menuDocs.find((m) => m.name === "Chicken Noodles");
+  const full = chickenNoodles.variants.find((v) => v.label === "Full");
+  const half = chickenNoodles.variants.find((v) => v.label === "Half");
+  const sized = await call("POST", "/owner/custom-orders", {
+    token: ownerToken,
+    body: { items: [
+      { menuItem: String(chickenNoodles._id), variantId: String(full._id), qty: 2 },
+      { menuItem: String(chickenNoodles._id), variantId: String(half._id), qty: 1 },
+    ], deliveryFee: 0 },
+  });
+  const badVariant = await call("POST", "/owner/custom-orders", {
+    token: ownerToken,
+    body: { items: [{ menuItem: String(chickenNoodles._id),
+      variantId: String(coffee.variants[0]._id), qty: 1 }] },
+  });
+  check("custom order size pricing: Full/Half server-priced, invalid variant rejected", () => {
+    assert.equal(sized.status, 201, JSON.stringify(sized.data));
+    assert.equal(sized.data.order.items[0].variantLabel, "Full");
+    assert.equal(sized.data.order.items[0].price, 90);
+    assert.equal(sized.data.order.items[1].variantLabel, "Half");
+    assert.equal(sized.data.order.items[1].price, 60);
+    assert.equal(sized.data.order.subtotal, 240); // 90x2 + 60
+    assert.equal(sized.data.order.total, 240);
+    assert.equal(badVariant.status, 400);
+  });
+
   const spamStatuses = [];
   for (let i = 0; i < 6; i += 1) {
     const r = await call("POST", "/orders", { token, body: orderBody });

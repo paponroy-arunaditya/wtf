@@ -13,8 +13,9 @@ import Modal from "@/components/ui/Modal";
 /**
  * Custom orders feed: three states — Pending → Served → Cash Collected.
  * Tap the check to advance one step; Undo steps back one.
- * The builder is deliberately minimal: category → menu item (+ variant,
- * qty), "Add more" for another row, and a delivery fee. Nothing else.
+ * Builder row order: Category → Menu item → Size chips (only when the
+ * item has sizes like Half/Full) → Quantity stepper → + Add more →
+ * Delivery fee → Total breakdown. Nothing else.
  */
 const STEPS = [
   ["pending", "Pending"],
@@ -149,7 +150,7 @@ export default function CustomOrdersPage() {
                       </span>
                     </p>
                     <p className={`mt-1.5 font-semibold ${done ? "line-through decoration-ink/40" : ""}`}>
-                      {order.items?.map((i) => `${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ""} ×${i.qty}`).join(", ")}
+                      {order.items?.map((i) => `${i.name}${i.variantLabel && i.variantLabel !== "Regular" ? ` · ${i.variantLabel}` : ""} ×${i.qty}`).join(", ")}
                     </p>
                     {order.deliveryFee > 0 && (
                       <p className="mt-0.5 text-sm text-ink/60">Delivery fee {formatINR(order.deliveryFee)}</p>
@@ -259,75 +260,113 @@ function CustomOrderBuilder({ open, menu, onClose, onCreated }) {
           const item = rowItem(row);
           const itemsInCategory = menu.filter((m) => m.category === row.category);
           return (
-            <div key={row.key} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_80px_auto] sm:items-end">
-              <label className="block">
-                <span className="mb-1 block text-sm font-semibold">Category</span>
-                <select
-                  aria-label={`Row ${index + 1} category`}
-                  className={selectClass}
-                  value={row.category}
-                  onChange={(e) => patchRow(row.key, { category: e.target.value, itemId: "", variantId: "" })}
-                >
-                  <option value="">Select category…</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>{categoryMeta(c).emoji} {c}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-sm font-semibold">Menu item</span>
-                <select
-                  aria-label={`Row ${index + 1} menu item`}
-                  className={selectClass}
-                  value={row.itemId}
-                  disabled={!row.category}
-                  onChange={(e) => {
-                    const picked = menu.find((m) => m._id === e.target.value);
-                    patchRow(row.key, { itemId: e.target.value, variantId: picked?.variants?.[0]?._id || "" });
-                  }}
-                >
-                  <option value="">Select item…</option>
-                  {itemsInCategory.map((m) => (
-                    <option key={m._id} value={m._id}>
-                      {m.name}{m.isAvailable === false ? " (unavailable)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {item?.variants?.length > 1 ? (
+            <div key={row.key} className="rounded-2xl border border-ink/10 p-3">
+              <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                 <label className="block">
-                  <span className="mb-1 block text-sm font-semibold">Variant</span>
+                  <span className="mb-1 block text-sm font-semibold">Category</span>
                   <select
-                    aria-label={`Row ${index + 1} variant`}
+                    aria-label={`Row ${index + 1} category`}
                     className={selectClass}
-                    value={row.variantId}
-                    onChange={(e) => patchRow(row.key, { variantId: e.target.value })}
+                    value={row.category}
+                    onChange={(e) => patchRow(row.key, { category: e.target.value, itemId: "", variantId: "" })}
                   >
-                    {item.variants.map((v) => (
-                      <option key={v._id} value={v._id}>{v.label} · {formatINR(v.price)}</option>
+                    <option value="">Select category…</option>
+                    {categories.map((c) => (
+                      <option key={c} value={c}>{categoryMeta(c).emoji} {c}</option>
                     ))}
                   </select>
                 </label>
-              ) : (
-                <p className="pb-2.5 font-semibold text-ink/60">
-                  {rowVariant(row) ? formatINR(rowVariant(row).price) : ""}
-                </p>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-semibold">Menu item</span>
+                  <select
+                    aria-label={`Row ${index + 1} menu item`}
+                    className={selectClass}
+                    value={row.itemId}
+                    disabled={!row.category}
+                    onChange={(e) => {
+                      const picked = menu.find((m) => m._id === e.target.value);
+                      patchRow(row.key, { itemId: e.target.value, variantId: picked?.variants?.[0]?._id || "" });
+                    }}
+                  >
+                    <option value="">Select item…</option>
+                    {itemsInCategory.map((m) => (
+                      <option key={m._id} value={m._id}>
+                        {m.name}{m.isAvailable === false ? " (unavailable)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  aria-label={`Remove row ${index + 1}`}
+                  disabled={rows.length === 1}
+                  onClick={() => setRows((rs) => rs.filter((r) => r.key !== row.key))}
+                  className="pb-2.5 font-bold text-red-600 hover:underline disabled:opacity-30"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {item?.variants?.length > 1 && (
+                <div className="mt-3">
+                  <span className="mb-1.5 block text-sm font-semibold">Size</span>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label={`Row ${index + 1} size`}>
+                    {item.variants.map((v) => {
+                      const selected = rowVariant(row)?._id === v._id;
+                      return (
+                        <button
+                          key={v._id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => patchRow(row.key, { variantId: v._id })}
+                          className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+                            selected
+                              ? "bg-ink text-cream"
+                              : "border-2 border-ink/15 bg-paper text-ink/75 hover:border-flame"
+                          }`}
+                        >
+                          {v.label} · {formatINR(v.price)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
-              <Input
-                label="Qty"
-                aria-label={`Row ${index + 1} quantity`}
-                type="number" min="1" max="20" value={row.qty}
-                onChange={(e) => patchRow(row.key, { qty: e.target.value })}
-              />
-              <button
-                type="button"
-                aria-label={`Remove row ${index + 1}`}
-                disabled={rows.length === 1}
-                onClick={() => setRows((rs) => rs.filter((r) => r.key !== row.key))}
-                className="pb-2.5 font-bold text-red-600 hover:underline disabled:opacity-30"
-              >
-                ✕
-              </button>
+
+              <div className="mt-3 flex items-center gap-3">
+                <span className="text-sm font-semibold">Quantity</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`Decrease row ${index + 1} quantity`}
+                    disabled={(Number(row.qty) || 1) <= 1}
+                    onClick={() => patchRow(row.key, { qty: Math.max(1, (Number(row.qty) || 1) - 1) })}
+                    className="grid h-9 w-9 place-items-center rounded-full border-2 border-ink/15 font-extrabold transition hover:border-flame disabled:opacity-30"
+                  >
+                    −
+                  </button>
+                  <span className="w-8 text-center font-display text-lg font-extrabold" aria-label={`Row ${index + 1} quantity`}>
+                    {Math.max(1, Number(row.qty) || 1)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Increase row ${index + 1} quantity`}
+                    disabled={(Number(row.qty) || 1) >= 20}
+                    onClick={() => patchRow(row.key, { qty: Math.min(20, (Number(row.qty) || 1) + 1) })}
+                    className="grid h-9 w-9 place-items-center rounded-full border-2 border-ink/15 font-extrabold transition hover:border-flame disabled:opacity-30"
+                  >
+                    +
+                  </button>
+                </div>
+                {rowVariant(row) && (
+                  <span className="ml-auto text-sm font-semibold text-ink/60">
+                    {formatINR(rowVariant(row).price)} × {Math.max(1, Number(row.qty) || 1)} ={" "}
+                    <span className="font-extrabold text-ink">
+                      {formatINR(rowVariant(row).price * Math.max(1, Number(row.qty) || 1))}
+                    </span>
+                  </span>
+                )}
+              </div>
             </div>
           );
         })}
@@ -342,11 +381,16 @@ function CustomOrderBuilder({ open, menu, onClose, onCreated }) {
           onChange={(e) => setDeliveryFee(e.target.value)}
         />
 
-        <ErrorText>{error}</ErrorText>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="font-display text-lg font-extrabold">
-            Total {formatINR(total)} <span className="text-sm font-semibold text-ink/55">· Cash</span>
+        <div className="space-y-1 rounded-2xl bg-ink/5 px-4 py-3 text-sm font-semibold">
+          <p className="flex justify-between"><span>Items subtotal</span><span>{formatINR(subtotal)}</span></p>
+          <p className="flex justify-between"><span>Delivery fee</span><span>{formatINR(Number(deliveryFee) || 0)}</span></p>
+          <p className="flex justify-between border-t border-ink/10 pt-1.5 font-display text-lg font-extrabold">
+            <span>Total · Cash</span><span>{formatINR(total)}</span>
           </p>
+        </div>
+
+        <ErrorText>{error}</ErrorText>
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <Button type="submit" loading={saving} className="px-6 py-3">Create Pending order</Button>
         </div>
       </form>
