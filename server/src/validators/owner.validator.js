@@ -47,3 +47,28 @@ export const menuUpdateSchema = z
   .refine((v) => Object.keys(v).length > 0, { message: "Nothing to update" });
 
 export const availabilitySchema = z.object({ isAvailable: z.boolean() });
+
+// Custom orders: menu lines (menuItem+variantId) and/or one-off lines
+// (name+price). Caps are enforced in the controller (orderLimits).
+const customMenuLine = z.object({
+  menuItem: z.string().min(1).max(64),
+  variantId: z.string().min(1).max(64),
+  qty: z.number().int().min(1).max(50),
+});
+const customOneOffLine = z.object({
+  name: z.string().trim().min(1).max(80),
+  price: z.number().min(0).max(100000),
+  qty: z.number().int().min(1).max(50),
+});
+export const customOrderCreateSchema = z.object({
+  source: z.enum(["walk_in", "phone", "whatsapp", "delivery"]).default("walk_in"),
+  items: z.array(z.union([customMenuLine, customOneOffLine])).min(1).max(20),
+  customerName: z.string().trim().max(80).optional(),
+  customerPhone: z.string().trim().max(20).optional(),
+  note: z.string().trim().max(300).optional(),
+  deliveryFee: z.number().min(0).max(10000).optional(),
+  discount: z.number().min(0).max(100000).optional(),
+});
+export const customOrderStatusSchema = z.object({
+  status: z.enum(["pending", "completed"]),
+});

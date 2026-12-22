@@ -218,7 +218,7 @@ export default function OwnerMenuPage() {
     <OwnerShell
       title="Menu 🍽️"
       subtitle="Prices, availability and what's on the menu today."
-      actions={<Button onClick={openAdd}>+ Add item</Button>}
+      actions={<Button onClick={openAdd}>+ Add new item</Button>}
     >
       <input
         value={search}
@@ -242,7 +242,7 @@ export default function OwnerMenuPage() {
             {search ? "Try a different name or category." : "Add your first item to get started."}
           </p>
           {!search && (
-            <Button className="mt-5" onClick={openAdd}>+ Add item</Button>
+            <Button className="mt-5" onClick={openAdd}>+ Add new item</Button>
           )}
         </div>
       ) : (
@@ -286,7 +286,7 @@ export default function OwnerMenuPage() {
                         )}
                         {!item.isAvailable && (
                           <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-red-700">
-                            Sold out
+                            Unavailable
                           </span>
                         )}
                       </p>
@@ -296,7 +296,7 @@ export default function OwnerMenuPage() {
                     </div>
                     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                       <span className="hidden text-xs font-bold text-ink/50 sm:block">
-                        {item.isAvailable ? "Available" : "Off"}
+                        {item.isAvailable ? "Available" : "Unavailable"}
                       </span>
                       <Toggle
                         checked={!!item.isAvailable}
@@ -327,7 +327,7 @@ export default function OwnerMenuPage() {
       <Modal
         open={!!editing}
         onClose={() => setEditing(null)}
-        title={editing === "new" ? "Add menu item" : `Edit ${editing?.name || "item"}`}
+        title={editing === "new" ? "Add new item" : `Edit ${editing?.name || "item"}`}
         wide
       >
         <form onSubmit={save} className="space-y-4">

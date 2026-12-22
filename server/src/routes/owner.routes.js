@@ -5,10 +5,11 @@ import {
   getSettings, patchSettings, listOwnerOrders, getOwnerOrder,
   updateOrderStatus, markCashCollected, ownerSummary, listOwnerMenu,
   createMenuItem, updateMenuItem, setMenuAvailability, deleteMenuItem,
+  listCustomOrders, createCustomOrder, updateCustomOrderStatus,
 } from "../controllers/owner.controller.js";
 import {
   settingsSchema, orderStatusSchema, menuCreateSchema,
-  menuUpdateSchema, availabilitySchema,
+  menuUpdateSchema, availabilitySchema, customOrderCreateSchema, customOrderStatusSchema,
 } from "../validators/owner.validator.js";
 
 // All owner APIs: logged in via regular OTP + email == OWNER_EMAIL.
@@ -23,6 +24,10 @@ router.get("/orders", listOwnerOrders);
 router.get("/orders/:id", getOwnerOrder);
 router.patch("/orders/:id/status", validate(orderStatusSchema), updateOrderStatus);
 router.patch("/orders/:id/cash-collected", markCashCollected);
+
+router.get("/custom-orders", listCustomOrders);
+router.post("/custom-orders", validate(customOrderCreateSchema), createCustomOrder);
+router.patch("/custom-orders/:id/status", validate(customOrderStatusSchema), updateCustomOrderStatus);
 
 router.get("/menu", listOwnerMenu);
 router.post("/menu", validate(menuCreateSchema), createMenuItem);

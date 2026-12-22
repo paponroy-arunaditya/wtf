@@ -115,6 +115,16 @@ export const ownerAPI = {
 
   markCashCollected: (id) => api.patch(`/owner/orders/${id}/cash-collected`),
 
+  // Custom orders (owner-created): one check only, Pending / Completed.
+  getCustomOrders: ({ status, limit, offset } = {}) =>
+    api.get("/owner/custom-orders", { params: { status, limit, offset } }),
+
+  createCustomOrder: (data) => api.post("/owner/custom-orders", data),
+
+  // status: "pending" | "completed" (undo allowed)
+  updateCustomOrderStatus: (id, status) =>
+    api.patch(`/owner/custom-orders/${id}/status`, { status }),
+
   getMenu: () => api.get("/owner/menu"),
 
   createMenuItem: (data) => api.post("/owner/menu", data),

@@ -17,6 +17,7 @@ const CARDS = [
   { key: "pendingCount", label: "Waiting to accept", icon: "⏳", href: "/owner/orders", highlight: true },
   { key: "activeCount", label: "In progress", icon: "🔥", href: "/owner/orders" },
   { key: "completedToday", label: "Completed today", icon: "✅" },
+  { key: "customPendingCount", label: "Custom orders pending", icon: "✏️", href: "/owner/custom-orders", highlight: true },
 ];
 
 export default function OwnerDashboard() {

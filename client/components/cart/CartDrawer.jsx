@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import { formatINR } from "@/lib/format";
 import CartItemRow from "./CartItemRow";
 import CartSummary from "./CartSummary";
@@ -10,6 +11,7 @@ import Button from "@/components/ui/Button";
 
 export default function CartDrawer() {
   const { items, total, totalItems, isCartOpen, closeCart } = useCart();
+  const { customer } = useAuth();
 
   useEffect(() => {
     if (!isCartOpen) return;
@@ -22,7 +24,7 @@ export default function CartDrawer() {
     };
   }, [isCartOpen, closeCart]);
 
-  if (!isCartOpen) return null;
+  if (!isCartOpen || customer?.isOwner) return null; // no cart in owner mode
 
   return (
     <div className="fixed inset-0 z-[70]">

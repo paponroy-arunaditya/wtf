@@ -29,6 +29,9 @@ export default function Navbar() {
     setAsideOpen(false);
   }
 
+  // Owner mode: the shop system replaces customer chrome entirely —
+  // no Deliver to, no cart, no My Orders (Amit, 2026-12-22).
+  const isOwner = !!shownCustomer?.isOwner;
   const defaultAddress =
     shownCustomer?.addresses?.find((a) => a.isDefault) || shownCustomer?.addresses?.[0];
   const deliverLabel = defaultAddress
@@ -53,7 +56,7 @@ export default function Navbar() {
             {shownCustomer ? shownCustomer.firstName?.[0]?.toUpperCase() : "☰"}
           </button>
 
-          <Link href="/" className="flex shrink-0 items-center gap-2">
+          <Link href={isOwner ? "/owner" : "/"} className="flex shrink-0 items-center gap-2">
             <span className="grid h-11 w-11 place-items-center rounded-2xl bg-flame font-display text-sm font-extrabold text-white shadow-[0_8px_18px_-8px_rgba(240,78,18,0.9)]">
               WTF
             </span>
@@ -65,6 +68,7 @@ export default function Navbar() {
             </span>
           </Link>
 
+          {!isOwner && (
           <button
             type="button"
             onClick={() => (shownCustomer ? setPickerOpen(true) : setAsideOpen(true))}
@@ -78,25 +82,36 @@ export default function Navbar() {
             </span>
             <span aria-hidden className="text-ink/40">▾</span>
           </button>
+          )}
 
           <nav className="ml-auto hidden items-center gap-1 sm:flex" aria-label="Main">
-            <Link href="/menu" className={linkClass("/menu")}>Menu</Link>
-            <Link href="/orders" className={linkClass("/orders")}>My orders</Link>
-            {shownCustomer?.isOwner && (
-              <Link
-                href="/owner"
-                className={`rounded-full px-3.5 py-2 font-semibold transition ${
-                  pathname.startsWith("/owner")
-                    ? "bg-flame text-white"
-                    : "text-flame hover:bg-flame/10"
-                }`}
-              >
-                Owner
-              </Link>
+            {isOwner ? (
+              <>
+                <Link href="/owner" className={linkClass("/owner")}>Dashboard</Link>
+                <Link href="/owner/orders" className={linkClass("/owner/orders")}>Orders</Link>
+                <Link href="/owner/custom-orders" className={linkClass("/owner/custom-orders")}>Custom Orders</Link>
+                <Link href="/owner/menu" className={linkClass("/owner/menu")}>Menu</Link>
+                <Link href="/owner/settings" className={linkClass("/owner/settings")}>Settings</Link>
+              </>
+            ) : (
+              <>
+                <Link href="/menu" className={linkClass("/menu")}>Menu</Link>
+                <Link href="/orders" className={linkClass("/orders")}>My orders</Link>
+                <Link href="/about" className={`${linkClass("/about")} hidden lg:block`}>About</Link>
+              </>
             )}
-            <Link href="/about" className={`${linkClass("/about")} hidden lg:block`}>About</Link>
           </nav>
 
+          {isOwner ? (
+            <Link
+              href="/owner/custom-orders?new=1"
+              aria-label="New custom order"
+              title="New custom order"
+              className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-full bg-flame text-2xl font-extrabold leading-none text-white shadow-[0_8px_18px_-8px_rgba(240,78,18,0.9)] transition hover:bg-flame-dark sm:ml-2"
+            >
+              +
+            </Link>
+          ) : (
           <button
             type="button"
             onClick={openCart}
@@ -110,6 +125,7 @@ export default function Navbar() {
               </span>
             )}
           </button>
+          )}
 
           {(!mounted || loading) && (
             <span
@@ -147,11 +163,13 @@ export default function Navbar() {
         </div>
       )}
 
+      {!isOwner && (
       <AddressMapPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
         onSaved={() => refreshCustomer()}
       />
+      )}
     </>
   );
 }

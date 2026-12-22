@@ -32,7 +32,7 @@ export default function AuthPage() {
   };
 
   const afterLogin = (customer) => {
-    router.push(customer.profileComplete ? "/menu" : "/profile");
+    router.push(customer.isOwner ? "/owner" : customer.profileComplete ? "/menu" : "/profile");
   };
 
   const handleSubmit = async (e) => {

@@ -88,7 +88,7 @@ function ShopPinMap({ lat, lng, onChange }) {
       <div
         ref={mapEl}
         className="h-64 w-full bg-orange-100 sm:h-72"
-        aria-label="Map — move it so the pin sits on your shop"
+        aria-label="Map — move it so the pin sits on your restaurant"
       />
       <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden>
         <span className="-translate-y-3 text-4xl drop-shadow-[0_6px_6px_rgba(0,0,0,0.35)]">📍</span>
@@ -207,7 +207,7 @@ export default function OwnerSettingsPage() {
   return (
     <OwnerShell
       title="Settings ⚙️"
-      subtitle="Shop name, location pin, hours and open/closed."
+      subtitle="Restaurant name, official address, location pin, hours and open/closed."
     >
       <div className="mt-5"><ErrorText>{error}</ErrorText></div>
 
@@ -255,7 +255,7 @@ export default function OwnerSettingsPage() {
             <Input label="Shop name" value={form.shopName} onChange={setField("shopName")} required />
             <div className="space-y-1">
               <label htmlFor="owner-shop-address" className="block text-sm font-semibold">
-                Shop address
+                Restaurant address
               </label>
               <textarea
                 id="owner-shop-address"
@@ -295,7 +295,7 @@ export default function OwnerSettingsPage() {
           {/* Location pin */}
           <section aria-label="Shop location" className="space-y-3 rounded-3xl border border-ink/10 bg-paper p-5">
             <div>
-              <h2 className="font-display text-lg font-bold">📍 Shop location pin</h2>
+              <h2 className="font-display text-lg font-bold">📍 Restaurant location pin</h2>
               <p className="mt-0.5 text-sm text-ink/60">
                 Delivery fees are measured from this pin — free within 1.5 km,
                 ₹16 per km beyond that. Move the map so the pin sits on your shop.

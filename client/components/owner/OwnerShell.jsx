@@ -10,6 +10,7 @@ import Button from "@/components/ui/Button";
 const NAV = [
   { href: "/owner", label: "Dashboard", icon: "📊", exact: true },
   { href: "/owner/orders", label: "Orders", icon: "🧾" },
+  { href: "/owner/custom-orders", label: "Custom Orders", icon: "✏️" },
   { href: "/owner/menu", label: "Menu", icon: "🍽️" },
   { href: "/owner/settings", label: "Settings", icon: "⚙️" },
 ];
@@ -96,10 +97,10 @@ export default function OwnerShell({ title, subtitle, actions, children }) {
           ))}
         </nav>
         <Link
-          href="/"
-          className="mt-3 block rounded-xl border-t border-white/10 px-3 pb-1 pt-4 font-semibold text-cream/70 hover:text-cream"
+          href="/owner/custom-orders?new=1"
+          className="mt-3 block rounded-xl bg-flame px-3 py-2.5 text-center font-bold text-white hover:bg-flame-dark"
         >
-          ← Back to shop
+          + Custom order
         </Link>
       </aside>
 
@@ -124,10 +125,10 @@ export default function OwnerShell({ title, subtitle, actions, children }) {
             </Link>
           ))}
           <Link
-            href="/"
-            className="shrink-0 rounded-full border-2 border-ink/15 bg-paper px-4 py-2 font-semibold text-ink/75 hover:border-flame hover:text-ink"
+            href="/owner/custom-orders?new=1"
+            className="shrink-0 rounded-full bg-flame px-4 py-2 font-bold text-white hover:bg-flame-dark"
           >
-            ← Shop
+            + Custom order
           </Link>
         </nav>
 
