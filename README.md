@@ -111,8 +111,9 @@ shop day from opening time IST, yesterday's opening before opening —
 so older orders leave the tabs),
 `GET /api/owner/history?type=all|custom|customer&q=&limit=&offset=`
 (every order ever, custom + customer unified newest-first, read-only),
-`GET|POST /api/owner/menu`, `PATCH|DELETE /api/owner/menu/:id`
-(soft delete), `PATCH /api/owner/menu/:id/availability`.
+`GET|POST /api/owner/menu`, `DELETE /api/owner/menu/:id`
+(soft delete), `PATCH /api/owner/menu/:id/availability`. Menu items
+cannot be edited — delete and re-add to change one.
 Not yet built: sales calendar, expenses, customers
 list, notifications.
 
