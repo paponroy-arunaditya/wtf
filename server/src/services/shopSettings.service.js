@@ -74,7 +74,3 @@ export async function updateShopSettings(patch) {
   return cache;
 }
 
-export function clearShopSettingsCache() {
-  cache = null;
-  cacheAt = 0;
-}
