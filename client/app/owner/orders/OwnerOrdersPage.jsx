@@ -10,14 +10,12 @@ import Button from "@/components/ui/Button";
 
 const TABS = [
   { key: "new", label: "⏳ New" },
-  { key: "active", label: "🔥 Active" },
   { key: "completed", label: "✅ Completed" },
   { key: "rejected", label: "🚫 Rejected" },
 ];
 
 const EMPTY = {
-  new: ["😌", "No new orders", "Orders waiting for your accept will land here."],
-  active: ["🍳", "Nothing in progress", "Accepted orders you're cooking or delivering show up here."],
+  new: ["😌", "No new orders", "New orders land here and stay here while you accept, cook and deliver them."],
   completed: ["🧾", "No completed orders yet", "Delivered orders will pile up here."],
   rejected: ["🚫", "No rejected orders", "Orders you turn down will be listed here."],
 };
@@ -25,8 +23,7 @@ const EMPTY = {
 // Which statuses belong to each tab — used to drop a card locally after
 // an action moves it to another tab, without a full reload.
 const TAB_STATUSES = {
-  new: ["pending"],
-  active: ["accepted", "preparing", "out_for_delivery"],
+  new: ["pending", "accepted", "preparing", "out_for_delivery"],
   completed: ["delivered"],
   rejected: ["rejected"],
 };

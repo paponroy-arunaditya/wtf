@@ -97,8 +97,8 @@ may be the same account). Turn on 2-step verification for the owner
 inbox — whoever controls it controls the shop.
 
 Owner APIs (all require owner session): `GET /api/owner/summary`
-(today IST: orders, delivered revenue, pending/active counts),
-`GET|PATCH /api/owner/settings`, `GET /api/owner/orders?filter=new|active|completed|rejected`,
+(today IST: orders, delivered revenue, pending/in-progress counts),
+`GET|PATCH /api/owner/settings`, `GET /api/owner/orders?filter=new|completed|rejected` (new = all in-progress; tabs show only the current shop session, older orders in History),
 `GET /api/owner/orders/:id`, `PATCH /api/owner/orders/:id/status`
 (pending→accepted→preparing→out_for_delivery→delivered, or rejected
 from pending/accepted; delivering marks COD paid/collected),
