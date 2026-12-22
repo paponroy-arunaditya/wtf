@@ -12,6 +12,7 @@ export function defaultShopSettings() {
     lat: shop.lat,
     lng: shop.lng,
     isOpen: true,
+    openedAt: null,
     openHour: OPEN_HOUR,
     closeHour: CLOSE_HOUR,
   };
@@ -26,6 +27,7 @@ const normalize = (doc) => {
     lat: Number.isFinite(s?.lat) ? s.lat : d.lat,
     lng: Number.isFinite(s?.lng) ? s.lng : d.lng,
     isOpen: s?.isOpen !== false,
+    openedAt: s?.openedAt ? new Date(s.openedAt) : null,
     openHour: Number.isInteger(s?.openHour) ? s.openHour : d.openHour,
     closeHour: Number.isInteger(s?.closeHour) ? s.closeHour : d.closeHour,
     updatedAt: s?.updatedAt || null,
@@ -55,7 +57,13 @@ export async function getShopSettings() {
 }
 
 export async function updateShopSettings(patch) {
-  await getShopSettings(); // ensure the singleton exists (seeded from env)
+  const current = await getShopSettings(); // ensure singleton exists (seeded)
+  // Reopening starts a fresh shop session: custom-order tabs clear
+  // (previous session lives in History). Saving settings while already
+  // open does NOT reset the session.
+  if (patch.isOpen === true && current.isOpen === false) {
+    patch = { ...patch, openedAt: new Date() };
+  }
   const doc = await ShopSettings.findOneAndUpdate(
     { key: "shop" },
     { $set: patch },

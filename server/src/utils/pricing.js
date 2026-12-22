@@ -41,6 +41,7 @@ export function shopConfig(settings = null) {
         lat: settings.lat,
         lng: settings.lng,
         isOpen: settings.isOpen !== false,
+        openedAt: settings.openedAt || null,
         openHour: settings.openHour,
         closeHour: settings.closeHour,
       }

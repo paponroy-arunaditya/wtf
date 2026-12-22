@@ -12,6 +12,9 @@ const shopSettingsSchema = new mongoose.Schema(
     lng: { type: Number, required: true, min: -180, max: 180 },
     // Manual Open/Closed toggle: false blocks ordering even in hours.
     isOpen: { type: Boolean, default: true },
+    // Start of the current shop session: set when owner toggles
+    // Closed -> Open. Custom-order tabs show only this session.
+    openedAt: { type: Date, default: null },
     openHour: { type: Number, default: 11, min: 0, max: 23 },
     closeHour: { type: Number, default: 22, min: 1, max: 24 },
   },
