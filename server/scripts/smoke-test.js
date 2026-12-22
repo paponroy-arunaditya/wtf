@@ -672,7 +672,7 @@ try {
     check("GET /owner/orders?filter=new contains pending orders", () => {
       assert.equal(newList.status, 200, JSON.stringify(newList.data));
       assert.ok(newList.data.orders.some((o) => String(o._id) === String(secondId)));
-      assert.ok(newList.data.orders.every((o) => o.status === "pending"));
+      assert.ok(newList.data.orders.every((o) => ["pending","accepted","preparing","out_for_delivery"].includes(o.status)));
     });
     const skip = await call("PATCH", `/owner/orders/${farOrder._id}/status`, {
       token: ownerToken, body: { status: "delivered" },
@@ -693,6 +693,16 @@ try {
         token: ownerToken, body: { status },
       });
       assert.equal(r.status, 200, `${status}: ${JSON.stringify(r.data)}`);
+      if (status === "accepted") {
+        // No Active tab: accepted order stays in New (active = alias).
+        const stillNew = await call("GET", "/owner/orders?filter=new", { token: ownerToken });
+        const alias = await call("GET", "/owner/orders?filter=active", { token: ownerToken });
+        check("accepted order stays in New tab (no Active tab; alias works)", () => {
+          assert.ok(stillNew.data.orders.some((o) => String(o._id) === String(farOrder._id)
+            && o.status === "accepted"));
+          assert.ok(alias.data.orders.some((o) => String(o._id) === String(farOrder._id)));
+        });
+      }
       if (status === "delivered") {
         check("delivered marks COD paid + collectedAt (revenue on delivery)", () => {
           assert.equal(r.data.order.paymentStatus, "paid");
@@ -706,6 +716,12 @@ try {
     check("cash-collected on delivered order is ok (idempotent)", () => {
       assert.equal(cash.status, 200);
       assert.equal(cash.data.order.paymentStatus, "paid");
+    });
+    const completedList = await call("GET", "/owner/orders?filter=completed", { token: ownerToken });
+    const rejectedList = await call("GET", "/owner/orders?filter=rejected", { token: ownerToken });
+    check("delivered in Completed, rejected in Rejected tabs", () => {
+      assert.ok(completedList.data.orders.some((o) => String(o._id) === String(farOrder._id)));
+      assert.ok(rejectedList.data.orders.some((o) => String(o._id) === String(secondId)));
     });
     const backwards = await call("PATCH", `/owner/orders/${farOrder._id}/status`, {
       token: ownerToken, body: { status: "accepted" },
@@ -947,11 +963,19 @@ try {
     { token: ownerToken, body: { isOpen: true } });
   const freshTabs = await call("GET", "/owner/custom-orders?limit=50", { token: ownerToken });
   const histAfterReopen = await call("GET", "/owner/history?limit=50", { token: ownerToken });
+  const freshOrderTabs = await call("GET", "/owner/orders?filter=completed&limit=50", { token: ownerToken });
+  const orderTabsCustTry = await call("GET", "/owner/orders?filter=new", { token });
   check("close+reopen: fresh custom tabs (openedAt session), history keeps orders", () => {
     assert.ok(reopened.data.settings.openedAt, JSON.stringify(reopened.data.settings));
     assert.equal(freshTabs.data.orders.length, 0, JSON.stringify(freshTabs.data.orders));
     assert.ok(freshTabs.data.sessionStart >= reopened.data.settings.openedAt);
     assert.ok(histAfterReopen.data.entries.some((e) => String(e.id) === String(sessionId)));
+  });
+  check("close+reopen: fresh customer-order tabs, pre-session order only in History, owner-only", () => {
+    assert.equal(orderTabsCustTry.status, 403);
+    assert.ok(!freshOrderTabs.data.orders.some((o) => o.orderNumber === "WTF-HISTORY1"),
+      JSON.stringify(freshOrderTabs.data.orders.map((o) => o.orderNumber)));
+    assert.ok(histAfterReopen.data.entries.some((e) => e.orderNumber === "WTF-HISTORY1"));
   });
 
   const spamStatuses = [];

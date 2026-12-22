@@ -28,12 +28,26 @@ export const patchSettings = asyncHandler(async (req, res) => {
 });
 
 // ---- Order desk ------------------------------------------------------------
+// Owner tabs: New / Completed / Rejected only. "New" holds every
+// in-progress order (pending -> out for delivery) so an accepted order
+// stays in the same tab while the owner tracks it with the stepper.
+// "active" is a backward-compatible alias for "new".
 const FILTERS = {
-  new: ["pending"],
-  active: ["accepted", "preparing", "out_for_delivery"],
+  new: ["pending", "accepted", "preparing", "out_for_delivery"],
+  active: ["pending", "accepted", "preparing", "out_for_delivery"],
   completed: ["delivered"],
   rejected: ["rejected", "cancelled"],
 };
+const IN_PROGRESS = ["accepted", "preparing", "out_for_delivery"];
+
+// Current shop session start: openedAt (set on Closed -> Open, so
+// reopening gives fresh tabs) or the shop-day start IST if unset/stale.
+async function sessionStart() {
+  const settings = await getShopSettings();
+  const shopDay = businessDayStart(new Date(), settings);
+  const openedAt = settings.openedAt ? new Date(settings.openedAt) : null;
+  return openedAt && openedAt > shopDay ? openedAt : shopDay;
+}
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -43,6 +57,14 @@ export const listOwnerOrders = asyncHandler(async (req, res) => {
   const offset = Math.max(0, Number(req.query.offset) || 0);
   const filter = {};
   if (filterName !== "all") filter.status = { $in: FILTERS[filterName] };
+  // Tabs are cleaned every time the shop opens: only this session's
+  // orders (scope=all bypasses; older orders remain in History).
+  const scope = req.query.scope === "all" ? "all" : "today";
+  let start = null;
+  if (scope === "today") {
+    start = await sessionStart();
+    filter.createdAt = { $gte: start };
+  }
   if (req.query.q) {
     const rx = new RegExp(escapeRegex(String(req.query.q).slice(0, 60)), "i");
     filter.$or = [{ orderNumber: rx }, { whatsappNumber: rx }];
@@ -59,6 +81,8 @@ export const listOwnerOrders = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     orders,
+    scope,
+    sessionStart: start,
     pagination: { limit, offset, total, hasMore: offset + orders.length < total },
   });
 });
@@ -146,11 +170,12 @@ function kolkataDayRange(date = new Date()) {
 
 export const ownerSummary = asyncHandler(async (req, res) => {
   const { start, end } = kolkataDayRange();
+  const session = await sessionStart();
   const [today, pendingCount, activeCount, customToday, customCashCollected, customPendingCount] =
     await Promise.all([
       Order.find({ createdAt: { $gte: start, $lt: end } }).lean(),
-      Order.countDocuments({ status: "pending" }),
-      Order.countDocuments({ status: { $in: FILTERS.active } }),
+      Order.countDocuments({ status: "pending", createdAt: { $gte: session } }),
+      Order.countDocuments({ status: { $in: IN_PROGRESS }, createdAt: { $gte: session } }),
       CustomOrder.find({ createdAt: { $gte: start, $lt: end } }).lean(),
       // Custom revenue counts only at Cash Collected (not Served), even if
       // the order was created on an earlier day. Legacy "completed" docs
@@ -179,6 +204,10 @@ export const ownerSummary = asyncHandler(async (req, res) => {
         customCashCollected.reduce((s, o) => s + (o.deliveryFee || 0), 0),
       completedToday: delivered.length + customCashCollected.length,
       pendingCount,
+      // In-progress (accepted/preparing/out for delivery) this session;
+      // activeCount kept as alias for older dashboard builds.
+      inProgressCount: activeCount,
+      newCount: pendingCount + activeCount,
       activeCount,
       customPendingCount,
     },
@@ -204,10 +233,7 @@ export const listCustomOrders = asyncHandler(async (req, res) => {
   const filter = {};
   let dayStart = null;
   if (scope === "today") {
-    const settings = await getShopSettings();
-    const shopDay = businessDayStart(new Date(), settings);
-    const openedAt = settings.openedAt ? new Date(settings.openedAt) : null;
-    dayStart = openedAt && openedAt > shopDay ? openedAt : shopDay;
+    dayStart = await sessionStart();
     filter.createdAt = { $gte: dayStart };
   }
   if (["pending", "served"].includes(req.query.status)) filter.status = req.query.status;
