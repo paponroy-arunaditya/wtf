@@ -45,7 +45,23 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-50 border-b border-ink/10 bg-cream/90 backdrop-blur">
+      {/* Owner small screens: no top nav bar — left aside only
+          (Amit, 2026-12-22). Floating trigger below opens it. */}
+      {isOwner && (
+        <button
+          type="button"
+          onClick={() => setAsideOpen(true)}
+          aria-label="Open owner panel"
+          className="fixed left-4 top-4 z-50 grid h-11 w-11 place-items-center rounded-full border-2 border-ink/15 bg-paper text-lg shadow-lg hover:border-flame lg:hidden"
+        >
+          ☰
+        </button>
+      )}
+      <header
+        className={`sticky top-0 z-50 border-b border-ink/10 bg-cream/90 backdrop-blur ${
+          isOwner ? "hidden lg:block" : ""
+        }`}
+      >
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:h-[72px] sm:gap-3">
           <button
             type="button"
