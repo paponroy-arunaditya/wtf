@@ -106,7 +106,11 @@ from pending/accepted; delivering marks COD paid/collected),
 `GET|POST /api/owner/custom-orders`, `PATCH /api/owner/custom-orders/:id/status`
 (owner-created custom orders: menu items + delivery fee only; tracked
 Pending → Served → Cash Collected, one step at a time; revenue counts
-only at Cash Collected),
+only at Cash Collected; the list defaults to `scope=today` — current
+shop day from opening time IST, yesterday's opening before opening —
+so older orders leave the tabs),
+`GET /api/owner/history?type=all|custom|customer&q=&limit=&offset=`
+(every order ever, custom + customer unified newest-first, read-only),
 `GET|POST /api/owner/menu`, `PATCH|DELETE /api/owner/menu/:id`
 (soft delete), `PATCH /api/owner/menu/:id/availability`.
 Not yet built: sales calendar, expenses, customers

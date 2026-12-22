@@ -851,6 +851,62 @@ try {
     assert.equal(badVariant.status, 400);
   });
 
+  // History + shop-day scope: an old (pre-opening) custom order leaves
+  // today's tabs but stays in History, unified with customer orders.
+  const oldCustom = new CustomOrder({
+    orderNumber: "CUST-OLDHISTORY1",
+    items: [{ name: "Coffee", variantLabel: "Regular", price: 20, qty: 1 }],
+    subtotal: 20, deliveryFee: 0, total: 20,
+    status: "cash_collected", paymentStatus: "paid",
+  });
+  oldCustom.createdAt = new Date(Date.now() - 3 * 24 * 3600e3);
+  oldCustom.cashCollectedAt = oldCustom.createdAt;
+  await oldCustom.validate();
+  customOrders.push(oldCustom);
+  const histCustomerOrder = new Order({
+    customer: customer._id,
+    orderNumber: "WTF-HISTORY1",
+    items: [{ menuItem: coffee._id, variantId: coffee.variants[0]._id,
+      name: "Coffee", variantLabel: "Regular", price: 20, qty: 1 }],
+    subtotal: 20, deliveryFee: 16, total: 36,
+    address: { line1: "1 Test Street" },
+    whatsappNumber: "+919876543210",
+    status: "delivered", paymentStatus: "paid",
+  });
+  histCustomerOrder.createdAt = new Date(Date.now() - 30 * 60e3);
+  await histCustomerOrder.validate();
+  orders.push(histCustomerOrder);
+
+  const todayCash = await call("GET", "/owner/custom-orders?status=cash_collected", { token: ownerToken });
+  const allCash = await call("GET", "/owner/custom-orders?status=cash_collected&scope=all", { token: ownerToken });
+  check("custom tabs = current shop day only; old order excluded, scope=all includes it", () => {
+    assert.equal(todayCash.data.scope, "today");
+    assert.ok(todayCash.data.businessDayStart);
+    assert.ok(!todayCash.data.orders.some((o) => o.orderNumber === "CUST-OLDHISTORY1"));
+    assert.ok(allCash.data.orders.some((o) => o.orderNumber === "CUST-OLDHISTORY1"));
+  });
+  const histCustTry = await call("GET", "/owner/history", { token });
+  const history = await call("GET", "/owner/history?limit=50", { token: ownerToken });
+  const historyCustom = await call("GET", "/owner/history?type=custom&q=CUST-OLDHISTORY1", { token: ownerToken });
+  const historyCustomer = await call("GET", "/owner/history?type=customer&q=WTF-HISTORY1", { token: ownerToken });
+  check("history unifies custom + customer orders, newest first, searchable, owner-only", () => {
+    assert.equal(histCustTry.status, 403);
+    assert.equal(history.status, 200, JSON.stringify(history.data));
+    const nums = history.data.entries.map((e) => e.orderNumber);
+    assert.ok(nums.includes("CUST-OLDHISTORY1"), nums.join(","));
+    assert.ok(nums.includes("WTF-HISTORY1"), nums.join(","));
+    const times = history.data.entries.map((e) => new Date(e.createdAt).getTime());
+    assert.deepEqual(times, [...times].sort((a, b) => b - a));
+    assert.equal(historyCustom.data.entries.length, 1);
+    assert.equal(historyCustom.data.entries[0].type, "custom");
+    assert.equal(historyCustom.data.entries[0].status, "cash_collected");
+    assert.equal(historyCustomer.data.entries.length, 1);
+    assert.equal(historyCustomer.data.entries[0].type, "customer");
+    assert.equal(historyCustomer.data.entries[0].status, "delivered");
+    assert.equal(historyCustomer.data.entries[0].whatsappNumber, "+919876543210");
+    assert.ok(history.data.pagination.total >= 2);
+  });
+
   const spamStatuses = [];
   for (let i = 0; i < 6; i += 1) {
     const r = await call("POST", "/orders", { token, body: orderBody });
