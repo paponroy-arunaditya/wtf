@@ -66,8 +66,6 @@ export const profileAPI = {
   updateWhatsapp: (data) => api.patch("/profile/whatsapp", data),
   verifyWhatsapp: (otp) => api.post("/profile/whatsapp/verify", { otp }),
 
-  getAddresses: () => api.get("/profile/addresses"),
-
   addAddress: (data) => api.post("/profile/addresses", data),
 
   updateAddress: (id, data) =>
@@ -105,7 +103,7 @@ export const ownerAPI = {
 
   updateSettings: (data) => api.patch("/owner/settings", data),
 
-  // filter: "new" | "active" | "completed" | "rejected" | "all"
+  // filter: "new" | "completed" | "rejected"
   getOrders: ({ filter = "all", limit, offset } = {}) =>
     api.get("/owner/orders", { params: { filter, limit, offset } }),
 
@@ -115,7 +113,7 @@ export const ownerAPI = {
 
   markCashCollected: (id) => api.patch(`/owner/orders/${id}/cash-collected`),
 
-  // Custom orders (owner-created): one check only, Pending / Completed.
+  // Custom orders (owner-created): Pending / Served / Cash Collected.
   // scope "today" (default) = current shop session only; older -> History.
   getCustomOrders: ({ status, limit, offset, scope } = {}) =>
     api.get("/owner/custom-orders", { params: { status, limit, offset, scope } }),
@@ -131,7 +129,7 @@ export const ownerAPI = {
 
   createCustomOrder: (data) => api.post("/owner/custom-orders", data),
 
-  // status: "pending" | "completed" (undo allowed)
+  // status: "pending" | "served" | "cash_collected" (undo allowed)
   updateCustomOrderStatus: (id, status) =>
     api.patch(`/owner/custom-orders/${id}/status`, { status }),
 
@@ -153,10 +151,5 @@ export const configAPI = {
   getConfig: () => api.get("/config"),
 };
 
-// ---------------- HEALTH API ----------------
-
-export const healthAPI = {
-  check: () => api.get("/health"),
-};
 
 export default api;

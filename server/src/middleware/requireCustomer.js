@@ -54,8 +54,3 @@ export const requireCustomer = asyncHandler(async (req, res, next) => {
   next();
 });
 
-export const optionalCustomer = asyncHandler(async (req, res, next) => {
-  const auth = await authenticate(req).catch(() => null);
-  if (auth) req.customer = auth.customer;
-  next();
-});
