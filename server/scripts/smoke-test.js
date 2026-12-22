@@ -742,26 +742,29 @@ try {
   const summaryBefore = await call("GET", "/owner/summary", { token: ownerToken });
   const coffee = menuDocs.find((m) => m.name === "Coffee");
   const custTry = await call("POST", "/owner/custom-orders", {
-    token, body: { items: [{ name: "X", price: 10, qty: 1 }] },
+    token,
+    body: { items: [{ menuItem: String(coffee._id), variantId: String(coffee.variants[0]._id), qty: 1 }] },
   });
   const customCreated = await call("POST", "/owner/custom-orders", {
     token: ownerToken,
     body: {
-      source: "walk_in", customerName: "Walk-in guest",
+      // Legacy fields must be stripped/ignored, not stored or priced.
+      source: "walk_in", customerName: "Walk-in guest", discount: 10,
       items: [
         { menuItem: String(coffee._id), variantId: String(coffee.variants[0]._id), qty: 2 },
-        { name: "Special thali", price: 150, qty: 1 },
       ],
-      deliveryFee: 0, discount: 10,
+      deliveryFee: 16,
     },
   });
-  check("custom order: customer 403; owner creates Pending (menu price server-side + one-off)", () => {
+  check("custom order: customer 403; owner creates Pending (menu items + delivery fee only)", () => {
     assert.equal(custTry.status, 403);
     assert.equal(customCreated.status, 201, JSON.stringify(customCreated.data));
     assert.equal(customCreated.data.order.status, "pending");
-    assert.equal(customCreated.data.order.subtotal, 190); // 2x Coffee 20 + 150
-    assert.equal(customCreated.data.order.total, 180);
-    assert.equal(customCreated.data.order.items[1].isCustom, true);
+    assert.equal(customCreated.data.order.subtotal, 40); // 2x Coffee 20, server-priced
+    assert.equal(customCreated.data.order.deliveryFee, 16);
+    assert.equal(customCreated.data.order.total, 56); // discount ignored
+    assert.equal(customCreated.data.order.source, undefined);
+    assert.equal(customCreated.data.order.customerName, undefined);
   });
   const customId = customCreated.data.order._id;
   const tooBig = await call("POST", "/owner/custom-orders", {
@@ -781,7 +784,7 @@ try {
     assert.equal(customDone.data.order.paymentStatus, "paid");
     assert.ok(customDone.data.order.completedAt);
     assert.equal(
-      summaryAfter.data.summary.revenueToday - summaryBefore.data.summary.revenueToday, 180);
+      summaryAfter.data.summary.revenueToday - summaryBefore.data.summary.revenueToday, 56);
     assert.equal(summaryAfter.data.summary.customPendingCount,
       summaryBefore.data.summary.customPendingCount);
   });
