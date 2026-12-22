@@ -3,10 +3,10 @@ import mongoose from "mongoose";
 // Owner-created custom orders: menu items + delivery fee, nothing else.
 // Deliberately separate
 // from customer Orders: no customer account, address or tracking pipeline —
-// the feed carries ONE check only, Pending or Completed (restaurant words).
-// Cash only, like everything at WTF. Completed = cash collected, so revenue
-// counts then (same rule as delivered customer orders).
-export const CUSTOM_ORDER_STATUSES = ["pending", "completed"];
+// the feed tracks three restaurant states: Pending -> Served ->
+// Cash Collected. Cash only, like everything at WTF. Revenue counts only
+// at Cash Collected (same rule as delivered customer orders), not Served.
+export const CUSTOM_ORDER_STATUSES = ["pending", "served", "cash_collected"];
 
 const customItemSchema = new mongoose.Schema(
   {
@@ -28,6 +28,10 @@ const customOrderSchema = new mongoose.Schema(
     deliveryFee: { type: Number, default: 0 },
     total: { type: Number, required: true },
     status: { type: String, enum: CUSTOM_ORDER_STATUSES, default: "pending", index: true },
+    servedAt: { type: Date, default: null },
+    cashCollectedAt: { type: Date, default: null },
+    // Legacy (pre three-state): status "completed" + completedAt are read
+    // as cash_collected / cashCollectedAt by the owner controller.
     completedAt: { type: Date, default: null },
     paymentMethod: { type: String, enum: ["cash"], default: "cash" },
     paymentStatus: { type: String, enum: ["pending", "paid"], default: "pending" },

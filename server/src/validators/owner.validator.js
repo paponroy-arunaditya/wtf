@@ -62,5 +62,7 @@ export const customOrderCreateSchema = z.object({
   deliveryFee: z.number().min(0).max(10000).optional(),
 });
 export const customOrderStatusSchema = z.object({
-  status: z.enum(["pending", "completed"]),
+  // "completed" accepted for old clients; controller maps it to
+  // cash_collected (and still enforces one-step transitions).
+  status: z.enum(["pending", "served", "cash_collected", "completed"]),
 });

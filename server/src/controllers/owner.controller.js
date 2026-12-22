@@ -145,16 +145,23 @@ function kolkataDayRange(date = new Date()) {
 
 export const ownerSummary = asyncHandler(async (req, res) => {
   const { start, end } = kolkataDayRange();
-  const [today, pendingCount, activeCount, customToday, customCompleted, customPendingCount] =
+  const [today, pendingCount, activeCount, customToday, customCashCollected, customPendingCount] =
     await Promise.all([
       Order.find({ createdAt: { $gte: start, $lt: end } }).lean(),
       Order.countDocuments({ status: "pending" }),
       Order.countDocuments({ status: { $in: FILTERS.active } }),
       CustomOrder.find({ createdAt: { $gte: start, $lt: end } }).lean(),
-      // Custom revenue counts when Completed (cash collected), even if the
-      // order was created on an earlier day.
-      CustomOrder.find({ status: "completed", completedAt: { $gte: start, $lt: end } }).lean(),
-      CustomOrder.countDocuments({ status: "pending" }),
+      // Custom revenue counts only at Cash Collected (not Served), even if
+      // the order was created on an earlier day. Legacy "completed" docs
+      // count too, via their completedAt.
+      CustomOrder.find({
+        $or: [
+          { status: "cash_collected", cashCollectedAt: { $gte: start, $lt: end } },
+          { status: "completed", completedAt: { $gte: start, $lt: end } },
+        ],
+      }).lean(),
+      // Still open = not yet cash collected (Pending or Served).
+      CustomOrder.countDocuments({ status: { $in: ["pending", "served"] } }),
     ]);
   const delivered = today.filter((o) => o.status === "delivered");
   res.json({
@@ -165,11 +172,11 @@ export const ownerSummary = asyncHandler(async (req, res) => {
       // Revenue counts on delivery / completion (cash collected then).
       revenueToday:
         delivered.reduce((s, o) => s + (o.total || 0), 0) +
-        customCompleted.reduce((s, o) => s + (o.total || 0), 0),
+        customCashCollected.reduce((s, o) => s + (o.total || 0), 0),
       deliveryFeesToday:
         delivered.reduce((s, o) => s + (o.deliveryFee || 0), 0) +
-        customCompleted.reduce((s, o) => s + (o.deliveryFee || 0), 0),
-      completedToday: delivered.length + customCompleted.length,
+        customCashCollected.reduce((s, o) => s + (o.deliveryFee || 0), 0),
+      completedToday: delivered.length + customCashCollected.length,
       pendingCount,
       activeCount,
       customPendingCount,
@@ -177,16 +184,26 @@ export const ownerSummary = asyncHandler(async (req, res) => {
   });
 });
 
-// ---- Custom orders (owner-created; Pending / Completed only) ---------------
+// ---- Custom orders (Pending -> Served -> Cash Collected) ------------------
+// Legacy docs used status "completed"; read them as cash_collected.
+const normalizeCustomOrder = (o) =>
+  o && o.status === "completed"
+    ? { ...o, status: "cash_collected", cashCollectedAt: o.cashCollectedAt || o.completedAt || null }
+    : o;
+
 export const listCustomOrders = asyncHandler(async (req, res) => {
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 30));
   const offset = Math.max(0, Number(req.query.offset) || 0);
   const filter = {};
-  if (["pending", "completed"].includes(req.query.status)) filter.status = req.query.status;
-  const [orders, total] = await Promise.all([
+  if (["pending", "served"].includes(req.query.status)) filter.status = req.query.status;
+  else if (["cash_collected", "completed"].includes(req.query.status)) {
+    filter.status = { $in: ["cash_collected", "completed"] };
+  }
+  const [rawOrders, total] = await Promise.all([
     CustomOrder.find(filter).sort({ createdAt: -1 }).skip(offset).limit(limit).lean(),
     CustomOrder.countDocuments(filter),
   ]);
+  const orders = rawOrders.map(normalizeCustomOrder);
   res.json({
     success: true,
     orders,
@@ -233,21 +250,44 @@ export const createCustomOrder = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, order });
 });
 
-// One check only: Pending <-> Completed (undo allowed). Completing marks
-// cash collected; reopening reverses it.
+// Three states, one step at a time: Pending -> Served -> Cash Collected,
+// undo steps back one. No skipping (Pending -> Cash Collected is rejected).
+// Cash Collected marks payment paid; stepping back reverses it.
+const CUSTOM_FLOW = ["pending", "served", "cash_collected"];
 export const updateCustomOrderStatus = asyncHandler(async (req, res) => {
-  const { status } = req.body;
+  const status = req.body.status === "completed" ? "cash_collected" : req.body.status;
   const existing = await CustomOrder.findById(req.params.id).lean();
   if (!existing) throw new ApiError(404, "Custom order not found");
+  const current = normalizeCustomOrder(existing).status;
+  const from = CUSTOM_FLOW.indexOf(current);
+  const to = CUSTOM_FLOW.indexOf(status);
+  if (to === -1 || Math.abs(to - from) > 1) {
+    throw new ApiError(400, "Custom orders move one step at a time: Pending → Served → Cash Collected");
+  }
+  const now = new Date();
+  const set = { status, completedAt: null };
+  if (status === "pending") {
+    Object.assign(set, { servedAt: null, cashCollectedAt: null, paymentStatus: "pending" });
+  } else if (status === "served") {
+    Object.assign(set, {
+      servedAt: existing.servedAt || now,
+      cashCollectedAt: null,
+      paymentStatus: "pending",
+    });
+  } else {
+    Object.assign(set, {
+      servedAt: existing.servedAt || now,
+      cashCollectedAt: now,
+      paymentStatus: "paid",
+    });
+  }
   const order = await CustomOrder.findOneAndUpdate(
     { _id: req.params.id, status: existing.status },
-    { $set: status === "completed"
-        ? { status, completedAt: new Date(), paymentStatus: "paid" }
-        : { status, completedAt: null, paymentStatus: "pending" } },
+    { $set: set },
     { returnDocument: "after" }
   );
   if (!order) throw new ApiError(409, "Custom order changed — refresh and retry");
-  res.json({ success: true, order });
+  res.json({ success: true, order: normalizeCustomOrder(order.toObject ? order.toObject() : order) });
 });
 
 

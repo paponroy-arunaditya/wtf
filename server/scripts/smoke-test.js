@@ -738,7 +738,8 @@ try {
     console.log("  (outside 11–22 IST: order-desk transition checks skipped)");
   }
 
-  // Custom orders: Pending/Completed only, owner-only, revenue on completion.
+  // Custom orders: Pending -> Served -> Cash Collected, owner-only,
+  // revenue only at Cash Collected.
   const summaryBefore = await call("GET", "/owner/summary", { token: ownerToken });
   const coffee = menuDocs.find((m) => m.name === "Coffee");
   const custTry = await call("POST", "/owner/custom-orders", {
@@ -775,26 +776,52 @@ try {
     assert.equal(tooBig.status, 400);
     assert.ok(customList.data.orders.some((o) => String(o._id) === String(customId)));
   });
-  const customDone = await call("PATCH", `/owner/custom-orders/${customId}/status`, {
-    token: ownerToken, body: { status: "completed" },
+  const customSkip = await call("PATCH", `/owner/custom-orders/${customId}/status`, {
+    token: ownerToken, body: { status: "cash_collected" },
+  });
+  const customServed = await call("PATCH", `/owner/custom-orders/${customId}/status`, {
+    token: ownerToken, body: { status: "served" },
+  });
+  const summaryServed = await call("GET", "/owner/summary", { token: ownerToken });
+  check("custom Pending->Served (no skip, no revenue yet, still cash-pending)", () => {
+    assert.equal(customSkip.status, 400, JSON.stringify(customSkip.data));
+    assert.equal(customServed.data.order.status, "served");
+    assert.ok(customServed.data.order.servedAt);
+    assert.equal(customServed.data.order.cashCollectedAt, null);
+    assert.equal(customServed.data.order.paymentStatus, "pending");
+    assert.equal(summaryServed.data.summary.revenueToday,
+      summaryBefore.data.summary.revenueToday);
+    assert.equal(summaryServed.data.summary.customPendingCount,
+      summaryBefore.data.summary.customPendingCount + 1);
+  });
+  const customCash = await call("PATCH", `/owner/custom-orders/${customId}/status`, {
+    token: ownerToken, body: { status: "cash_collected" },
   });
   const summaryAfter = await call("GET", "/owner/summary", { token: ownerToken });
-  check("custom Pending->Completed marks cash paid + counts in summary revenue", () => {
-    assert.equal(customDone.data.order.status, "completed");
-    assert.equal(customDone.data.order.paymentStatus, "paid");
-    assert.ok(customDone.data.order.completedAt);
+  check("custom Served->Cash Collected marks paid + counts revenue/fees", () => {
+    assert.equal(customCash.data.order.status, "cash_collected");
+    assert.equal(customCash.data.order.paymentStatus, "paid");
+    assert.ok(customCash.data.order.cashCollectedAt);
     assert.equal(
       summaryAfter.data.summary.revenueToday - summaryBefore.data.summary.revenueToday, 56);
+    assert.equal(
+      summaryAfter.data.summary.deliveryFeesToday - summaryBefore.data.summary.deliveryFeesToday, 16);
     assert.equal(summaryAfter.data.summary.customPendingCount,
       summaryBefore.data.summary.customPendingCount);
   });
   const customUndo = await call("PATCH", `/owner/custom-orders/${customId}/status`, {
+    token: ownerToken, body: { status: "served" },
+  });
+  const customUndo2 = await call("PATCH", `/owner/custom-orders/${customId}/status`, {
     token: ownerToken, body: { status: "pending" },
   });
-  check("custom Completed->Pending undo reopens (cash pending again)", () => {
-    assert.equal(customUndo.data.order.status, "pending");
+  check("custom undo steps back Cash Collected->Served->Pending", () => {
+    assert.equal(customUndo.data.order.status, "served");
     assert.equal(customUndo.data.order.paymentStatus, "pending");
-    assert.equal(customUndo.data.order.completedAt, null);
+    assert.equal(customUndo.data.order.cashCollectedAt, null);
+    assert.ok(customUndo.data.order.servedAt);
+    assert.equal(customUndo2.data.order.status, "pending");
+    assert.equal(customUndo2.data.order.servedAt, null);
   });
 
   const spamStatuses = [];
