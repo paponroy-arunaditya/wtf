@@ -90,6 +90,7 @@ export default function Navbar() {
                 <Link href="/owner" className={linkClass("/owner")}>Dashboard</Link>
                 <Link href="/owner/orders" className={linkClass("/owner/orders")}>Orders</Link>
                 <Link href="/owner/custom-orders" className={linkClass("/owner/custom-orders")}>Custom Orders</Link>
+                <Link href="/owner/history" className={linkClass("/owner/history")}>History</Link>
                 <Link href="/owner/menu" className={linkClass("/owner/menu")}>Menu</Link>
                 <Link href="/owner/settings" className={linkClass("/owner/settings")}>Settings</Link>
               </>

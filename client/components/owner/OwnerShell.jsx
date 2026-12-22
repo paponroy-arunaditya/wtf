@@ -11,6 +11,7 @@ const NAV = [
   { href: "/owner", label: "Dashboard", icon: "📊", exact: true },
   { href: "/owner/orders", label: "Orders", icon: "🧾" },
   { href: "/owner/custom-orders", label: "Custom Orders", icon: "✏️" },
+  { href: "/owner/history", label: "History", icon: "🕘" },
   { href: "/owner/menu", label: "Menu", icon: "🍽️" },
   { href: "/owner/settings", label: "Settings", icon: "⚙️" },
 ];

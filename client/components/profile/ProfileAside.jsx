@@ -49,7 +49,7 @@ export default function ProfileAside({ onNavigate }) {
   }
 
   // Owner mode: owner system only — no addresses, WhatsApp, previous
-  // orders or cart. Dashboard / Orders / Custom Orders / Menu / Settings.
+  // orders or cart. Dashboard / Orders / Custom Orders / History / Menu / Settings.
   if (customer.isOwner) {
     const ownerName = `${customer.firstName} ${customer.lastName || ""}`.trim();
     return (
@@ -74,6 +74,7 @@ export default function ProfileAside({ onNavigate }) {
             ["/owner", "📊 Dashboard"],
             ["/owner/orders", "🧾 Orders"],
             ["/owner/custom-orders", "✏️ Custom Orders"],
+            ["/owner/history", "🕘 History"],
             ["/owner/menu", "🍽️ Menu"],
             ["/owner/settings", "⚙️ Settings"],
           ].map(([href, label]) => (

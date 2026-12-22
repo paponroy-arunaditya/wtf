@@ -10,6 +10,7 @@ import {
   getShopSettings,
   updateShopSettings,
 } from "../services/shopSettings.service.js";
+import { businessDayStart } from "../utils/businessHours.js";
 
 // ---- Shop settings ---------------------------------------------------------
 export const getSettings = asyncHandler(async (req, res) => {
@@ -194,7 +195,16 @@ const normalizeCustomOrder = (o) =>
 export const listCustomOrders = asyncHandler(async (req, res) => {
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 30));
   const offset = Math.max(0, Number(req.query.offset) || 0);
+  // Tabs (All/Pending/Served/Cash Collected) show only the current shop
+  // day: created at/after today's opening (IST). Older orders live in
+  // History. scope=all bypasses the day filter (internal use).
+  const scope = req.query.scope === "all" ? "all" : "today";
   const filter = {};
+  let dayStart = null;
+  if (scope === "today") {
+    dayStart = businessDayStart(new Date(), await getShopSettings());
+    filter.createdAt = { $gte: dayStart };
+  }
   if (["pending", "served"].includes(req.query.status)) filter.status = req.query.status;
   else if (["cash_collected", "completed"].includes(req.query.status)) {
     filter.status = { $in: ["cash_collected", "completed"] };
@@ -207,7 +217,68 @@ export const listCustomOrders = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     orders,
+    scope,
+    businessDayStart: dayStart,
     pagination: { limit, offset, total, hasMore: offset + orders.length < total },
+  });
+});
+
+// ---- History: every order ever, custom + customer, read-only --------------
+const historyEntry = (type, o) => ({
+  id: String(o._id),
+  type, // "custom" | "customer"
+  orderNumber: o.orderNumber,
+  items: o.items || [],
+  subtotal: o.subtotal ?? null,
+  deliveryFee: o.deliveryFee || 0,
+  total: o.total,
+  status: type === "custom" ? normalizeCustomOrder(o).status : o.status,
+  paymentStatus: o.paymentStatus || null,
+  customerName:
+    type === "customer" && o.customer && typeof o.customer === "object"
+      ? `${o.customer.firstName || ""} ${o.customer.lastName || ""}`.trim() || null
+      : null,
+  whatsappNumber: type === "customer" ? o.whatsappNumber || o.customer?.whatsappNumber || null : null,
+  createdAt: o.createdAt,
+});
+
+export const listHistory = asyncHandler(async (req, res) => {
+  const type = ["custom", "customer"].includes(req.query.type) ? req.query.type : "all";
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  const q = String(req.query.q || "").trim().toLowerCase().slice(0, 60);
+  // Merging two collections: fetch offset+limit newest from each (enough
+  // for this page), merge, sort, slice. With a search term, scan a wider
+  // window and match in JS so customer name search works too.
+  const window = q ? 500 : offset + limit;
+  const [customerOrders, customOrders, customerTotal, customTotal] = await Promise.all([
+    type === "custom"
+      ? []
+      : Order.find({}).sort({ createdAt: -1 }).limit(window)
+          .populate("customer", "firstName lastName whatsappNumber").lean(),
+    type === "customer"
+      ? []
+      : CustomOrder.find({}).sort({ createdAt: -1 }).limit(window).lean(),
+    type === "custom" ? 0 : Order.countDocuments({}),
+    type === "customer" ? 0 : CustomOrder.countDocuments({}),
+  ]);
+  let entries = [
+    ...customerOrders.map((o) => historyEntry("customer", o)),
+    ...customOrders.map((o) => historyEntry("custom", o)),
+  ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  let total = customerTotal + customTotal;
+  if (q) {
+    entries = entries.filter((e) =>
+      [e.orderNumber, e.customerName, e.whatsappNumber]
+        .some((v) => v && String(v).toLowerCase().includes(q))
+    );
+    total = entries.length;
+  }
+  const page = entries.slice(offset, offset + limit);
+  res.json({
+    success: true,
+    entries: page,
+    pagination: { limit, offset, total, hasMore: offset + page.length < total },
   });
 });
 

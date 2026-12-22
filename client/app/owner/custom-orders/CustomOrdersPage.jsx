@@ -84,7 +84,7 @@ export default function CustomOrdersPage() {
   return (
     <OwnerShell
       title="Custom Orders ✏️"
-      subtitle="Pending → Served → Cash Collected."
+      subtitle="Today's shop day only — Pending → Served → Cash Collected. Older orders are in History."
       actions={<Button onClick={() => setBuilderOpen(true)}>+ Custom order</Button>}
     >
       <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter custom orders">

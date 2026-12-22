@@ -116,8 +116,13 @@ export const ownerAPI = {
   markCashCollected: (id) => api.patch(`/owner/orders/${id}/cash-collected`),
 
   // Custom orders (owner-created): one check only, Pending / Completed.
-  getCustomOrders: ({ status, limit, offset } = {}) =>
-    api.get("/owner/custom-orders", { params: { status, limit, offset } }),
+  // scope "today" (default) = current shop day only; older -> History.
+  getCustomOrders: ({ status, limit, offset, scope } = {}) =>
+    api.get("/owner/custom-orders", { params: { status, limit, offset, scope } }),
+
+  // History: all orders ever, custom + customer. type: all|custom|customer
+  getHistory: ({ type = "all", q, limit, offset } = {}) =>
+    api.get("/owner/history", { params: { type, q: q || undefined, limit, offset } }),
 
   createCustomOrder: (data) => api.post("/owner/custom-orders", data),
 
