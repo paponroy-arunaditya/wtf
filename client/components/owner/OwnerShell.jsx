@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useMounted } from "@/lib/useMounted";
 import Spinner from "@/components/ui/Spinner";
@@ -24,7 +24,8 @@ const NAV = [
  */
 export default function OwnerShell({ title, subtitle, actions, children }) {
   const pathname = usePathname();
-  const { customer, loading } = useAuth();
+  const { customer, loading, logout } = useAuth();
+  const router = useRouter();
   // Gate on mounted so the hydration render (spinner) matches the
   // server HTML even if the auth provider resolved first.
   const mounted = useMounted();
@@ -103,6 +104,18 @@ export default function OwnerShell({ title, subtitle, actions, children }) {
         >
           + Custom order
         </Link>
+        {/* Logout lives here on desktop — the profile aside is gone
+            in desktop owner mode (Amit, 2026-12-22). */}
+        <button
+          type="button"
+          onClick={async () => {
+            await logout();
+            router.push("/");
+          }}
+          className="mt-3 block w-full rounded-xl px-3 py-2.5 text-left font-semibold text-red-300 hover:bg-white/10"
+        >
+          ⎋ Logout
+        </button>
       </aside>
 
       <div className="min-w-0 flex-1 px-4 py-6 sm:py-8 lg:px-0">

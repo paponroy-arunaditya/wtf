@@ -51,7 +51,11 @@ export default function Navbar() {
             type="button"
             onClick={() => setAsideOpen(true)}
             aria-label="Open profile panel"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-ink/15 bg-paper text-lg hover:border-flame"
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-ink/15 bg-paper text-lg hover:border-flame ${
+              // Desktop owner mode: left sticky sidebar is the only nav —
+              // no profile aside (Amit, 2026-12-22). Mobile keeps it.
+              isOwner ? "lg:hidden" : ""
+            }`}
           >
             {shownCustomer ? shownCustomer.firstName?.[0]?.toUpperCase() : "☰"}
           </button>
@@ -84,7 +88,14 @@ export default function Navbar() {
           </button>
           )}
 
-          <nav className="ml-auto hidden items-center gap-1 sm:flex" aria-label="Main">
+          <nav
+            className={`ml-auto hidden items-center gap-1 sm:flex ${
+              // Desktop owner: top nav duplicates the left sticky
+              // sidebar — hide it on lg+, keep logo/status top-left.
+              isOwner ? "lg:hidden" : ""
+            }`}
+            aria-label="Main"
+          >
             {isOwner ? (
               <>
                 <Link href="/owner" className={linkClass("/owner")}>Dashboard</Link>
@@ -108,7 +119,7 @@ export default function Navbar() {
               href="/owner/custom-orders?new=1"
               aria-label="New custom order"
               title="New custom order"
-              className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-full bg-flame text-2xl font-extrabold leading-none text-white shadow-[0_8px_18px_-8px_rgba(240,78,18,0.9)] transition hover:bg-flame-dark sm:ml-2"
+              className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-full bg-flame text-2xl font-extrabold leading-none text-white shadow-[0_8px_18px_-8px_rgba(240,78,18,0.9)] transition hover:bg-flame-dark sm:ml-2 lg:hidden"
             >
               +
             </Link>
@@ -149,7 +160,7 @@ export default function Navbar() {
 
       {/* Left aside drawer */}
       {asideOpen && (
-        <div className="fixed inset-0 z-[75]">
+        <div className={`fixed inset-0 z-[75] ${isOwner ? "lg:hidden" : ""}`}>
           <button aria-label="Close profile panel" onClick={() => setAsideOpen(false)} className="absolute inset-0 bg-ink/60 backdrop-blur-sm" />
           <aside aria-label="Your profile" className="animate-slide-left absolute left-0 top-0 h-full w-[88vw] max-w-sm shadow-2xl">
             <button
