@@ -5,7 +5,7 @@ import {
   getSettings, patchSettings, listOwnerOrders, getOwnerOrder,
   updateOrderStatus, markCashCollected, ownerSummary, listOwnerMenu,
   createMenuItem, setMenuAvailability, deleteMenuItem,
-  listCustomOrders, createCustomOrder, updateCustomOrderStatus, listHistory,
+  listCustomOrders, createCustomOrder, updateCustomOrderStatus, listHistory, historyCalendar,
 } from "../controllers/owner.controller.js";
 import {
   settingsSchema, orderStatusSchema, menuCreateSchema,
@@ -27,6 +27,7 @@ router.patch("/orders/:id/cash-collected", markCashCollected);
 
 router.get("/custom-orders", listCustomOrders);
 router.get("/history", listHistory);
+router.get("/history/calendar", historyCalendar);
 router.post("/custom-orders", validate(customOrderCreateSchema), createCustomOrder);
 router.patch("/custom-orders/:id/status", validate(customOrderStatusSchema), updateCustomOrderStatus);
 

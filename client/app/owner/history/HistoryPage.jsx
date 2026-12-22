@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ownerAPI } from "@/lib/axios";
 import { formatDateTime, formatINR, statusLabel } from "@/lib/format";
 import OwnerShell from "@/components/owner/OwnerShell";
+import { useMounted } from "@/lib/useMounted";
 import Spinner from "@/components/ui/Spinner";
 import ErrorText from "@/components/ui/ErrorText";
 import Button from "@/components/ui/Button";
@@ -26,6 +27,21 @@ const entryStatus = (e) =>
     ? { pending: "Pending", served: "Served", cash_collected: "Cash Collected" }[e.status] || e.status
     : statusLabel(e.status);
 
+const istTodayKey = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+const shiftMonth = (month, delta) => {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+const monthLabel = (month) => {
+  const [y, m] = month.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(y, m - 1, 1)));
+};
+
 const dayLabel = (iso) =>
   new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", year: "numeric",
@@ -38,14 +54,22 @@ export default function HistoryPage() {
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const mounted = useMounted();
+  // Reading "today" during prerender bails out of static rendering
+  // (cacheComponents), so derive the current month only after mount.
+  const [monthOverride, setMonth] = useState(null);
+  const month = monthOverride || (mounted ? istTodayKey().slice(0, 7) : null);
+  const [calendar, setCalendar] = useState({ days: [], monthIncome: 0 });
+  const [selectedDate, setSelectedDate] = useState(null);
   const [error, setError] = useState("");
   const requestRef = useRef(0);
 
-  const load = useCallback(async (nextType, nextQ, offset = 0) => {
+  const load = useCallback(async (nextType, nextQ, offset = 0, date = null) => {
     const req = ++requestRef.current;
     try {
       const { data } = await ownerAPI.getHistory({
         type: nextType, q: nextQ.trim(), limit: PAGE_SIZE, offset,
+        date: date || undefined,
       });
       if (requestRef.current !== req) return;
       const fetched = data.entries || [];
@@ -63,9 +87,18 @@ export default function HistoryPage() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => load(type, q), q ? 350 : 0);
+    const t = setTimeout(() => load(type, q, 0, selectedDate), q ? 350 : 0);
     return () => clearTimeout(t);
-  }, [type, q, load]);
+  }, [type, q, selectedDate, load]);
+
+  useEffect(() => {
+    if (!month) return;
+    let live = true;
+    ownerAPI.getHistoryCalendar(month)
+      .then(({ data }) => { if (live) setCalendar(data); })
+      .catch(() => { if (live) setCalendar({ days: [], monthIncome: 0 }); });
+    return () => { live = false; };
+  }, [month]);
 
   const switchType = (key) => {
     if (key === type) return;
@@ -73,6 +106,27 @@ export default function HistoryPage() {
     setEntries([]);
     setHasMore(false);
     setType(key);
+  };
+
+  if (!mounted || !month) {
+    return (
+      <OwnerShell title="History 🕘" subtitle="Daily income calendar + every order ever.">
+        <Spinner label="Loading history…" />
+      </OwnerShell>
+    );
+  }
+  const incomeByDate = Object.fromEntries((calendar.days || []).map((d) => [d.date, d]));
+  const maxIncome = Math.max(1, ...(calendar.days || []).map((d) => d.income || 0));
+  const [calYear, calMonth] = month.split("-").map(Number);
+  const firstWeekday = new Date(Date.UTC(calYear, calMonth - 1, 1)).getUTCDay();
+  const daysInMonth = new Date(Date.UTC(calYear, calMonth, 0)).getUTCDate();
+  const todayKey = istTodayKey();
+  const selectedDay = selectedDate ? incomeByDate[selectedDate] : null;
+  const pickDate = (key) => {
+    setLoading(true);
+    setEntries([]);
+    setHasMore(false);
+    setSelectedDate((cur) => (cur === key ? null : key));
   };
 
   const rows = entries.map((e, i) => ({
@@ -83,8 +137,63 @@ export default function HistoryPage() {
   return (
     <OwnerShell
       title="History 🕘"
-      subtitle="Every order ever — custom and customer, newest first."
+      subtitle="Daily income calendar + every order ever — custom and customer."
     >
+      <section aria-label="Daily income calendar" className="mt-5 rounded-3xl border border-ink/10 bg-paper p-4 shadow-sm sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}
+            className="rounded-full border-2 border-ink/15 px-3 py-1 font-extrabold hover:border-flame">‹</button>
+          <h2 className="text-center font-display text-lg font-extrabold">
+            {monthLabel(month)}
+            <span className="block text-sm font-bold text-ink/55">Income {formatINR(calendar.monthIncome || 0)}</span>
+          </h2>
+          <button type="button" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}
+            className="rounded-full border-2 border-ink/15 px-3 py-1 font-extrabold hover:border-flame">›</button>
+        </div>
+        <div className="mt-3 grid grid-cols-7 gap-1 text-center text-[11px] font-extrabold uppercase tracking-wide text-ink/45">
+          {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => <span key={d}>{d}</span>)}
+        </div>
+        <div className="mt-1 grid grid-cols-7 gap-1">
+          {Array.from({ length: firstWeekday }).map((_, i) => <span key={`blank-${i}`} />)}
+          {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+            const key = `${month}-${String(day).padStart(2, "0")}`;
+            const info = incomeByDate[key];
+            const heat = info ? 0.12 + 0.55 * (info.income / maxIncome) : 0;
+            const selected = selectedDate === key;
+            return (
+              <button key={key} type="button" onClick={() => pickDate(key)}
+                aria-pressed={selected} aria-label={`${key}${info ? ` income ${formatINR(info.income)}` : ""}`}
+                className={`min-h-14 rounded-2xl px-1 py-1.5 text-center transition ${
+                  selected ? "bg-flame text-white" : "hover:outline hover:outline-2 hover:outline-flame"
+                } ${key === todayKey && !selected ? "outline outline-2 outline-ink/40" : ""}`}
+                style={selected ? undefined : { backgroundColor: `rgba(240,78,18,${heat})` }}>
+                <span className="block font-display text-sm font-extrabold">{day}</span>
+                {info && (
+                  <span className={`block truncate text-[11px] font-bold ${selected ? "text-white" : "text-ink/70"}`}>
+                    {formatINR(info.income)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {selectedDate && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-ink/5 px-4 py-3 text-sm">
+            <p>
+              <strong>{dayLabel(`${selectedDate}T12:00:00+05:30`)}</strong>
+              {" · Income "}<strong>{formatINR(selectedDay?.income || 0)}</strong>
+              {` · ${selectedDay?.orders || 0} paid orders`}
+              {` · ✏️ Custom ${selectedDay?.customOrders || 0} (${formatINR(selectedDay?.customIncome || 0)})`}
+              {` · 🧾 Customer ${selectedDay?.customerOrders || 0} (${formatINR(selectedDay?.customerIncome || 0)})`}
+            </p>
+            <button type="button" onClick={() => pickDate(selectedDate)}
+              className="rounded-full border-2 border-ink/15 bg-paper px-3 py-1 font-bold hover:border-flame">
+              All dates
+            </button>
+          </div>
+        )}
+      </section>
+
       <div className="mt-5 flex flex-wrap items-center gap-2" role="tablist" aria-label="History type">
         {TYPES.map((t) => (
           <button
@@ -186,7 +295,7 @@ export default function HistoryPage() {
                 disabled={loadingMore}
                 onClick={() => {
                   setLoadingMore(true);
-                  load(type, q, entries.length);
+                  load(type, q, entries.length, selectedDate);
                 }}
               >
                 {loadingMore ? "Loading…" : "Load more"}

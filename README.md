@@ -107,14 +107,19 @@ from pending/accepted; delivering marks COD paid/collected),
 (owner-created custom orders: menu items + delivery fee only; tracked
 Pending → Served → Cash Collected, one step at a time; revenue counts
 only at Cash Collected; the list defaults to `scope=today` — current
-shop day from opening time IST, yesterday's opening before opening —
-so older orders leave the tabs),
-`GET /api/owner/history?type=all|custom|customer&q=&limit=&offset=`
-(every order ever, custom + customer unified newest-first, read-only),
+shop session only: toggling Closed → Open sets `openedAt` and the tabs
+start fresh, previous session orders live in History; `openedAt` unset
+falls back to the shop-day start IST),
+`GET /api/owner/history?type=all|custom|customer&q=&date=YYYY-MM-DD&limit=&offset=`
+(every order ever, custom + customer unified newest-first, read-only;
+cash-collected orders appear immediately),
+`GET /api/owner/history/calendar?month=YYYY-MM`
+(daily income per IST date: delivered customer orders + cash-collected
+custom orders, delivery fees included; powers the History calendar),
 `GET|POST /api/owner/menu`, `DELETE /api/owner/menu/:id`
 (soft delete), `PATCH /api/owner/menu/:id/availability`. Menu items
 cannot be edited — delete and re-add to change one.
-Not yet built: sales calendar, expenses, customers
+Not yet built: expenses, customers
 list, notifications.
 
 ## Smoke test

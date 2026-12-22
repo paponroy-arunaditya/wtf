@@ -196,13 +196,18 @@ export const listCustomOrders = asyncHandler(async (req, res) => {
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 30));
   const offset = Math.max(0, Number(req.query.offset) || 0);
   // Tabs (All/Pending/Served/Cash Collected) show only the current shop
-  // day: created at/after today's opening (IST). Older orders live in
-  // History. scope=all bypasses the day filter (internal use).
+  // SESSION: created at/after openedAt (set when owner toggles Closed ->
+  // Open, so reopening shows fresh tabs; previous session is in History).
+  // openedAt unset (older DB) or stale falls back to the shop-day start.
+  // scope=all bypasses the session filter (internal use).
   const scope = req.query.scope === "all" ? "all" : "today";
   const filter = {};
   let dayStart = null;
   if (scope === "today") {
-    dayStart = businessDayStart(new Date(), await getShopSettings());
+    const settings = await getShopSettings();
+    const shopDay = businessDayStart(new Date(), settings);
+    const openedAt = settings.openedAt ? new Date(settings.openedAt) : null;
+    dayStart = openedAt && openedAt > shopDay ? openedAt : shopDay;
     filter.createdAt = { $gte: dayStart };
   }
   if (["pending", "served"].includes(req.query.status)) filter.status = req.query.status;
@@ -219,6 +224,7 @@ export const listCustomOrders = asyncHandler(async (req, res) => {
     orders,
     scope,
     businessDayStart: dayStart,
+    sessionStart: dayStart,
     pagination: { limit, offset, total, hasMore: offset + orders.length < total },
   });
 });
@@ -242,11 +248,73 @@ const historyEntry = (type, o) => ({
   createdAt: o.createdAt,
 });
 
+// IST calendar helpers: a YYYY-MM-DD / YYYY-MM in Asia/Kolkata maps to
+// a UTC range offset by -5:30.
+const istDayRange = (dateStr) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || "");
+  if (!m) return null;
+  const start = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]) - 5.5 * 3600e3);
+  if (Number.isNaN(start.getTime())) return null;
+  return { start, end: new Date(start.getTime() + 24 * 3600e3) };
+};
+const istDateKey = (date) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date(date));
+
+// Daily income calendar: customer income on delivery/cash collection,
+// custom income at Cash Collected; totals include delivery fees.
+export const historyCalendar = asyncHandler(async (req, res) => {
+  const month = String(req.query.month || istDateKey(new Date()).slice(0, 7));
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m || +m[2] < 1 || +m[2] > 12) throw new ApiError(400, "month must be YYYY-MM");
+  const start = new Date(Date.UTC(+m[1], +m[2] - 1, 1) - 5.5 * 3600e3);
+  const end = new Date(Date.UTC(+m[1], +m[2], 1) - 5.5 * 3600e3);
+  const [customerOrders, customOrders] = await Promise.all([
+    Order.find({ status: "delivered" }).lean(),
+    CustomOrder.find({ status: { $in: ["cash_collected", "completed"] } }).lean(),
+  ]);
+  const days = {};
+  const add = (dateValue, order, kind) => {
+    if (!dateValue) return;
+    const at = new Date(dateValue);
+    if (at < start || at >= end) return;
+    const key = istDateKey(at);
+    const d = (days[key] ||= {
+      date: key, income: 0, deliveryFees: 0, orders: 0,
+      customOrders: 0, customerOrders: 0, customIncome: 0, customerIncome: 0,
+    });
+    d.income += order.total || 0;
+    d.deliveryFees += order.deliveryFee || 0;
+    d.orders += 1;
+    if (kind === "custom") { d.customOrders += 1; d.customIncome += order.total || 0; }
+    else { d.customerOrders += 1; d.customerIncome += order.total || 0; }
+  };
+  for (const o of customerOrders) {
+    if (o.paymentStatus === "paid" || o.collectedAt) add(o.collectedAt || o.updatedAt || o.createdAt, o, "customer");
+  }
+  for (const o of customOrders) add(o.cashCollectedAt || o.completedAt, o, "custom");
+  const list = Object.values(days).sort((a, b) => a.date.localeCompare(b.date));
+  res.json({
+    success: true, month, days: list,
+    monthIncome: list.reduce((s, d) => s + d.income, 0),
+    monthOrders: list.reduce((s, d) => s + d.orders, 0),
+  });
+});
+
 export const listHistory = asyncHandler(async (req, res) => {
   const type = ["custom", "customer"].includes(req.query.type) ? req.query.type : "all";
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
   const offset = Math.max(0, Number(req.query.offset) || 0);
   const q = String(req.query.q || "").trim().toLowerCase().slice(0, 60);
+  let dateRange = null;
+  if (req.query.date) {
+    dateRange = istDayRange(String(req.query.date));
+    if (!dateRange) throw new ApiError(400, "date must be YYYY-MM-DD");
+  }
+  const dateFilter = dateRange
+    ? { createdAt: { $gte: dateRange.start, $lt: dateRange.end } }
+    : {};
   // Merging two collections: fetch offset+limit newest from each (enough
   // for this page), merge, sort, slice. With a search term, scan a wider
   // window and match in JS so customer name search works too.
@@ -254,13 +322,13 @@ export const listHistory = asyncHandler(async (req, res) => {
   const [customerOrders, customOrders, customerTotal, customTotal] = await Promise.all([
     type === "custom"
       ? []
-      : Order.find({}).sort({ createdAt: -1 }).limit(window)
+      : Order.find(dateFilter).sort({ createdAt: -1 }).limit(window)
           .populate("customer", "firstName lastName whatsappNumber").lean(),
     type === "customer"
       ? []
-      : CustomOrder.find({}).sort({ createdAt: -1 }).limit(window).lean(),
-    type === "custom" ? 0 : Order.countDocuments({}),
-    type === "customer" ? 0 : CustomOrder.countDocuments({}),
+      : CustomOrder.find(dateFilter).sort({ createdAt: -1 }).limit(window).lean(),
+    type === "custom" ? 0 : Order.countDocuments(dateFilter),
+    type === "customer" ? 0 : CustomOrder.countDocuments(dateFilter),
   ]);
   let entries = [
     ...customerOrders.map((o) => historyEntry("customer", o)),

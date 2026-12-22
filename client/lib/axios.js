@@ -116,13 +116,18 @@ export const ownerAPI = {
   markCashCollected: (id) => api.patch(`/owner/orders/${id}/cash-collected`),
 
   // Custom orders (owner-created): one check only, Pending / Completed.
-  // scope "today" (default) = current shop day only; older -> History.
+  // scope "today" (default) = current shop session only; older -> History.
   getCustomOrders: ({ status, limit, offset, scope } = {}) =>
     api.get("/owner/custom-orders", { params: { status, limit, offset, scope } }),
 
   // History: all orders ever, custom + customer. type: all|custom|customer
-  getHistory: ({ type = "all", q, limit, offset } = {}) =>
-    api.get("/owner/history", { params: { type, q: q || undefined, limit, offset } }),
+  // date: "YYYY-MM-DD" (IST) filters to that day.
+  getHistory: ({ type = "all", q, limit, offset, date } = {}) =>
+    api.get("/owner/history", { params: { type, q: q || undefined, limit, offset, date } }),
+
+  // Daily income calendar. month: "YYYY-MM"
+  getHistoryCalendar: (month) =>
+    api.get("/owner/history/calendar", { params: { month } }),
 
   createCustomOrder: (data) => api.post("/owner/custom-orders", data),
 

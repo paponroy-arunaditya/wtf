@@ -904,6 +904,56 @@ try {
     assert.ok(history.data.pagination.total >= 2);
   });
 
+  // Shop session + income calendar: cash-collected is in History at
+  // once; close + reopen clears custom tabs (fresh session) but not
+  // History; calendar daily income includes custom + customer.
+  const istKey = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  const calBefore = await call("GET", `/owner/history/calendar?month=${istKey.slice(0, 7)}`,
+    { token: ownerToken });
+  const sessionOrder = await call("POST", "/owner/custom-orders", {
+    token: ownerToken,
+    body: { items: [{ menuItem: String(coffee._id), variantId: String(coffee.variants[0]._id), qty: 1 }],
+      deliveryFee: 16 },
+  });
+  const sessionId = sessionOrder.data.order._id;
+  await call("PATCH", `/owner/custom-orders/${sessionId}/status`,
+    { token: ownerToken, body: { status: "served" } });
+  await call("PATCH", `/owner/custom-orders/${sessionId}/status`,
+    { token: ownerToken, body: { status: "cash_collected" } });
+  const tabCash = await call("GET", "/owner/custom-orders?status=cash_collected",
+    { token: ownerToken });
+  const calAfter = await call("GET", `/owner/history/calendar?month=${istKey.slice(0, 7)}`,
+    { token: ownerToken });
+  const calCustTry = await call("GET", "/owner/history/calendar", { token });
+  const histToday = await call("GET", `/owner/history?date=${istKey}&limit=50`,
+    { token: ownerToken });
+  check("cash-collected in tab+history; calendar income = custom + delivered customer", () => {
+    assert.ok(tabCash.data.orders.some((o) => String(o._id) === String(sessionId)));
+    assert.equal(calCustTry.status, 403);
+    assert.equal(calAfter.status, 200, JSON.stringify(calAfter.data));
+    const day = calAfter.data.days.find((d) => d.date === istKey);
+    assert.ok(day, JSON.stringify(calAfter.data.days));
+    assert.equal(day.income - (calBefore.data.days.find((d) => d.date === istKey)?.income || 0), 36);
+    assert.ok(day.customOrders >= 1 && day.customerOrders >= 1, JSON.stringify(day));
+    assert.ok(histToday.data.entries.some((e) => String(e.id) === String(sessionId)));
+    assert.ok(histToday.data.entries.every((e) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric",
+        month: "2-digit", day: "2-digit" }).format(new Date(e.createdAt)) === istKey));
+  });
+  await call("PATCH", "/owner/settings", { token: ownerToken, body: { isOpen: false } });
+  const reopened = await call("PATCH", "/owner/settings",
+    { token: ownerToken, body: { isOpen: true } });
+  const freshTabs = await call("GET", "/owner/custom-orders?limit=50", { token: ownerToken });
+  const histAfterReopen = await call("GET", "/owner/history?limit=50", { token: ownerToken });
+  check("close+reopen: fresh custom tabs (openedAt session), history keeps orders", () => {
+    assert.ok(reopened.data.settings.openedAt, JSON.stringify(reopened.data.settings));
+    assert.equal(freshTabs.data.orders.length, 0, JSON.stringify(freshTabs.data.orders));
+    assert.ok(freshTabs.data.sessionStart >= reopened.data.settings.openedAt);
+    assert.ok(histAfterReopen.data.entries.some((e) => String(e.id) === String(sessionId)));
+  });
+
   const spamStatuses = [];
   for (let i = 0; i < 6; i += 1) {
     const r = await call("POST", "/orders", { token, body: orderBody });
