@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ownerAPI } from "@/lib/axios";
 import { categoryMeta, formatDateTime, formatINR } from "@/lib/format";
 import OwnerShell from "@/components/owner/OwnerShell";
+import TrackingStepper from "@/components/owner/TrackingStepper";
 import Spinner from "@/components/ui/Spinner";
 import ErrorText from "@/components/ui/ErrorText";
 import Button from "@/components/ui/Button";
@@ -129,17 +130,6 @@ export default function CustomOrdersPage() {
                 className={`rounded-3xl border border-ink/10 bg-paper p-4 shadow-[0_10px_30px_-20px_rgba(23,19,16,0.4)] ${done ? "opacity-70" : ""}`}
               >
                 <div className="flex items-start gap-3">
-                  <button
-                    type="button"
-                    aria-label={`${order.orderNumber}: ${done ? "Cash Collected" : `mark ${STEPS[idx + 1][1]}`}`}
-                    disabled={done || togglingId === order._id}
-                    onClick={() => move(order, 1)}
-                    className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 text-lg font-extrabold transition disabled:opacity-70 ${
-                      done ? "border-leaf bg-leaf text-white" : idx === 1 ? "border-flame bg-flame text-white" : "border-ink/30 text-transparent hover:border-flame"
-                    }`}
-                  >
-                    ✓
-                  </button>
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2">
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide ${done ? "bg-green-100 text-green-800" : idx === 1 ? "bg-orange-100 text-orange-800" : "bg-amber-100 text-amber-800"}`}>
@@ -155,22 +145,24 @@ export default function CustomOrdersPage() {
                     {order.deliveryFee > 0 && (
                       <p className="mt-0.5 text-sm text-ink/60">Delivery fee {formatINR(order.deliveryFee)}</p>
                     )}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1" aria-label={`Status: ${STEPS[idx][1]}`}>
-                      {STEPS.map(([key, label], i) => (
-                        <span key={key} className="flex items-center gap-2">
-                          <span className={`flex items-center gap-1 text-xs font-bold ${i <= idx ? "text-ink" : "text-ink/40"}`}>
-                            <span className={`grid h-4 w-4 place-items-center rounded-full border text-[10px] ${i <= idx ? "border-leaf bg-leaf text-white" : "border-ink/30 text-transparent"}`}>✓</span>
-                            {label}
-                          </span>
-                          {i < STEPS.length - 1 && <span className={`h-0.5 w-4 rounded ${i < idx ? "bg-leaf" : "bg-ink/15"}`} />}
-                        </span>
-                      ))}
-                      {idx > 0 && (
-                        <button type="button" disabled={togglingId === order._id} onClick={() => move(order, -1)}
-                          className="ml-1 text-xs font-bold text-ink/50 underline underline-offset-2 hover:text-flame disabled:opacity-50">
-                          Undo
-                        </button>
-                      )}
+                    <div className="mt-3 max-w-md">
+                      <TrackingStepper
+                        steps={STEPS.map(([key, label]) => ({ key, label }))}
+                        currentIndex={idx}
+                        orderNumber={order.orderNumber}
+                        disabled={togglingId === order._id}
+                        onAdvance={done ? undefined : () => move(order, 1)}
+                      />
+                      <div className="mt-1 flex items-center gap-3">
+                        {!done && <p className="text-xs font-semibold text-ink/50">Tap “{STEPS[idx + 1][1]}” to advance</p>}
+                        {idx > 0 && (
+                          <button type="button" disabled={togglingId === order._id} onClick={() => move(order, -1)}
+                            aria-label={`${order.orderNumber}: undo, back to ${STEPS[idx - 1][1]}`}
+                            className="text-xs font-bold text-ink/50 underline underline-offset-2 hover:text-flame disabled:opacity-50">
+                            Undo
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div className="shrink-0 text-right">

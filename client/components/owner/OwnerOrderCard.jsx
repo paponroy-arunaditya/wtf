@@ -5,6 +5,7 @@ import { ownerAPI } from "@/lib/axios";
 import { addressLine, formatDateTime, formatINR, statusLabel } from "@/lib/format";
 import Button from "@/components/ui/Button";
 import ErrorText from "@/components/ui/ErrorText";
+import TrackingStepper from "@/components/owner/TrackingStepper";
 
 const badgeClass = (status) =>
   ({
@@ -17,13 +18,15 @@ const badgeClass = (status) =>
     rejected: "bg-red-100 text-red-700",
   })[status] || "bg-ink/10 text-ink";
 
-// Next forward step per status (server validates the same transitions).
-const NEXT_STEP = {
-  pending: { status: "accepted", label: "✓ Accept order" },
-  accepted: { status: "preparing", label: "🍳 Start preparing" },
-  preparing: { status: "out_for_delivery", label: "🛵 Out for delivery" },
-  out_for_delivery: { status: "delivered", label: "✅ Delivered · cash collected" },
-};
+// Tracking stepper steps (server validates the same transitions:
+// forward one step at a time, no skipping or going backwards).
+const STEPS = [
+  { key: "pending", label: "Pending" },
+  { key: "accepted", label: "Accepted" },
+  { key: "preparing", label: "Preparing" },
+  { key: "out_for_delivery", label: "Out for delivery" },
+  { key: "delivered", label: "Delivered" },
+];
 
 function whatsappHref(number) {
   const digits = String(number || "").replace(/\D/g, "");
@@ -54,7 +57,8 @@ export default function OwnerOrderCard({ order, onChanged }) {
     address.lat && address.lng
       ? `https://www.google.com/maps?q=${address.lat},${address.lng}`
       : null;
-  const next = NEXT_STEP[order.status];
+  const stepIndex = STEPS.findIndex((s) => s.key === order.status);
+  const next = stepIndex >= 0 ? STEPS[stepIndex + 1] : undefined;
   const canReject = order.status === "pending" || order.status === "accepted";
   const paid = order.paymentStatus === "paid";
 
@@ -174,38 +178,48 @@ export default function OwnerOrderCard({ order, onChanged }) {
 
       <div className="mt-3"><ErrorText>{error}</ErrorText></div>
 
-      {/* Actions */}
-      {(next || canReject || (order.status === "delivered" && !paid)) && !rejecting && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {next && (
-            <Button
-              onClick={() => act(next.status, () => ownerAPI.updateOrderStatus(order._id, next.status))}
-              loading={busy === next.status}
-              disabled={!!busy}
-            >
-              {next.label}
-            </Button>
-          )}
-          {order.status === "delivered" && !paid && (
-            <Button
-              variant="dark"
-              onClick={() => act("cash", () => ownerAPI.markCashCollected(order._id))}
-              loading={busy === "cash"}
-              disabled={!!busy}
-            >
-              💵 Mark cash collected
-            </Button>
-          )}
-          {canReject && (
-            <Button
-              variant="danger"
-              onClick={() => setRejecting(true)}
-              disabled={!!busy}
-              className="ml-auto"
-            >
-              Reject
-            </Button>
-          )}
+      {/* Tracking stepper — tap the next numbered step to advance */}
+      {stepIndex >= 0 && !rejecting && (
+        <div className="mt-5">
+          <TrackingStepper
+            steps={STEPS}
+            currentIndex={stepIndex}
+            orderNumber={order.orderNumber}
+            disabled={!!busy}
+            onAdvance={
+              next
+                ? () => act(next.key, () => ownerAPI.updateOrderStatus(order._id, next.key))
+                : undefined
+            }
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            {next && <p className="text-xs font-semibold text-ink/50">Tap “{next.label}” to advance</p>}
+            {order.status === "delivered" && (
+              <p className="text-xs font-bold text-green-700">
+                {paid ? "💵 Cash collected" : "💵 Cash pending"}
+              </p>
+            )}
+            {order.status === "delivered" && !paid && (
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() => act("cash", () => ownerAPI.markCashCollected(order._id))}
+                className="text-xs font-bold text-flame underline underline-offset-2 disabled:opacity-50"
+              >
+                {busy === "cash" ? "Saving…" : "Mark cash collected"}
+              </button>
+            )}
+            {canReject && (
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() => setRejecting(true)}
+                className="ml-auto text-xs font-bold text-red-600 underline underline-offset-2 disabled:opacity-50"
+              >
+                Reject order
+              </button>
+            )}
+          </div>
         </div>
       )}
 
