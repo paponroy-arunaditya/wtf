@@ -195,33 +195,26 @@ export const listCustomOrders = asyncHandler(async (req, res) => {
 });
 
 export const createCustomOrder = asyncHandler(async (req, res) => {
-  const { source, items: lines, customerName, customerPhone, note } = req.body;
+  const { items: lines } = req.body;
   const deliveryFee = Math.round(req.body.deliveryFee || 0);
-  const discount = Math.round(req.body.discount || 0);
   if (lines.length > MAX_ORDER_LINES) {
     throw new ApiError(400, `Too many lines (max ${MAX_ORDER_LINES})`);
   }
   // Resolve menu lines server-side (price/name snapshot from the menu,
-  // never trusted from the client); one-off lines keep owner-set price.
-  const menuIds = [...new Set(lines.filter((l) => l.menuItem).map((l) => l.menuItem))];
-  const menuItems = menuIds.length
-    ? await MenuItem.find({ _id: { $in: menuIds }, isDeleted: { $ne: true } }).lean()
-    : [];
+  // never trusted from the client).
+  const menuIds = [...new Set(lines.map((l) => l.menuItem))];
+  const menuItems = await MenuItem.find({ _id: { $in: menuIds }, isDeleted: { $ne: true } }).lean();
   const byId = new Map(menuItems.map((m) => [String(m._id), m]));
   const items = lines.map((line) => {
     if (line.qty > MAX_QTY_PER_LINE) {
       throw new ApiError(400, `Quantity per line is capped at ${MAX_QTY_PER_LINE}`);
-    }
-    if (!line.menuItem) {
-      return { menuItem: null, variantId: null, name: line.name, variantLabel: "",
-        price: Math.round(line.price), qty: line.qty, isCustom: true };
     }
     const item = byId.get(String(line.menuItem));
     if (!item) throw new ApiError(400, "A menu item in this order no longer exists");
     const variant = (item.variants || []).find((v) => String(v._id) === String(line.variantId));
     if (!variant) throw new ApiError(400, `Variant not found for ${item.name}`);
     return { menuItem: item._id, variantId: variant._id, name: item.name,
-      variantLabel: variant.label, price: variant.price, qty: line.qty, isCustom: false };
+      variantLabel: variant.label, price: variant.price, qty: line.qty };
   });
   const totalUnits = items.reduce((s, i) => s + i.qty, 0);
   if (totalUnits > MAX_TOTAL_UNITS) {
@@ -231,15 +224,11 @@ export const createCustomOrder = asyncHandler(async (req, res) => {
   if (subtotal > MAX_ORDER_SUBTOTAL) {
     throw new ApiError(400, `Custom order subtotal capped at ₹${MAX_ORDER_SUBTOTAL}`);
   }
-  if (discount > subtotal + deliveryFee) {
-    throw new ApiError(400, "Discount cannot exceed the bill");
-  }
   const order = await CustomOrder.create({
     orderNumber: `CUST-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-    source, items, subtotal, deliveryFee, discount,
-    total: subtotal + deliveryFee - discount,
-    customerName: customerName || "", customerPhone: customerPhone || "",
-    note: note || "", status: "pending",
+    items, subtotal, deliveryFee,
+    total: subtotal + deliveryFee,
+    status: "pending",
   });
   res.status(201).json({ success: true, order });
 });
