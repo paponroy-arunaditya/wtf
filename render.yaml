@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: wtf-server
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGO_URI
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: SHOP_NAME
+        value: WTF — Wow Tasty Food
+      - key: SHOP_ADDRESS
+        value: Esplanade, Kolkata (placeholder)
+      - key: SHOP_LAT
+        value: "22.5726"
+      - key: SHOP_LNG
+        value: "88.3639"

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
+    "dev": "node --watch src/server.js",
     "seed:menu": "node src/scripts/seedMenu.js",
     "test:smoke": "node scripts/smoke-test.js"
   },
